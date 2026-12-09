@@ -5,8 +5,9 @@ A playable **3D Aerial Combat Dogfight Game** (WebGL + automatic Software 3D fal
 ## Play & Download
 
 - **Play Live in Browser (GitHub Pages):** [https://scofather.github.io/aerial-combat-sim/](https://scofather.github.io/aerial-combat-sim/)
-- **One-Click Offline Game Download (`.html`):** [Download `AerialCombatSim-Offline.html`](https://github.com/Scofather/aerial-combat-sim/releases/latest/download/AerialCombatSim-Offline.html) *(100% self-contained single file — double-click to play offline on Windows, macOS, Linux, Android, or iOS)*
-- **Full Game Zip & C# Binaries:** [GitHub Releases (`v1.0.0`)](https://github.com/Scofather/aerial-combat-sim/releases/latest)
+- **One-Click Offline Game Zip (`.zip`):** [Download `AerialCombatSim-Game-Bundle.zip`](https://github.com/Scofather/aerial-combat-sim/raw/main/docs/downloads/AerialCombatSim-Game-Bundle.zip) *(includes standalone single-file `AerialCombatSim-Offline.html` — double-click to play offline on Windows, macOS, Linux, Android, or iOS)*
+- **Direct Standalone `.html` File:** [`AerialCombatSim-Offline.html`](https://scofather.github.io/aerial-combat-sim/AerialCombatSim-Offline.html) *(Right-click → Save Link As, or click "Download Offline Game" inside the Hangar)*
+- **Release `v1.0.0` & Full Source Zip:** [GitHub Releases (`v1.0.0`)](https://github.com/Scofather/aerial-combat-sim/releases/tag/v1.0.0)
 
 ---
 
