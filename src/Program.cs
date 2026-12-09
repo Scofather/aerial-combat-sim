@@ -22,6 +22,12 @@ namespace AerialCombatSim
                 startVelocity: new Vector3(0f, 0f, 240f)
             );
 
+            var delta = new FlightPhysicsBody(
+                AircraftPresets.DeltaInterceptor,
+                startPos: new Vector3(0f, 3000f, 0f),
+                startVelocity: new Vector3(0f, 0f, 235f)
+            );
+
             // Pitch up 10 degrees to test climb & energy trade-off
             Quaternion climbPitch = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -10f * (MathF.PI / 180f));
 
@@ -29,10 +35,12 @@ namespace AerialCombatSim
             {
                 prop.StepPhysics(fixedDt, throttle01: 1.0f, climbPitch);
                 jet.StepPhysics(fixedDt, throttle01: 1.0f, climbPitch);
+                delta.StepPhysics(fixedDt, throttle01: 1.0f, climbPitch);
             }
 
             PrintSummary(prop);
             PrintSummary(jet);
+            PrintSummary(delta);
         }
 
         private static void PrintSummary(FlightPhysicsBody body)

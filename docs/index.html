@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aerial Combat Simulator — 3D Flight Physics Dogfight Game</title>
+  <meta name="description" content="Playable 3D aerial combat dogfight simulator powered by quaternion flight physics, Angle-of-Attack stall modeling, altitude air-density scaling, and energy management." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><polygon points='16,2 28,28 16,22 4,28' fill='%233bf28c'/></svg>" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <main id="viewport-container">
+    <canvas id="gl-canvas" aria-label="3D Aerial Combat Viewport"></canvas>
+    <canvas id="hud-canvas" aria-hidden="true"></canvas>
+
+    <!-- Top Tactical Avionics Bar -->
+    <header class="top-bar">
+      <div class="top-bar-group">
+        <div class="chip" id="chip-mission">MODE <strong>DOGFIGHT</strong></div>
+        <div class="chip hide-mobile" id="chip-score">KILLS <strong>0</strong> · SCORE <strong>0</strong></div>
+      </div>
+      <div class="top-bar-group">
+        <button type="button" class="icon-btn" id="btn-camera" title="Cycle Camera [V]">CAM: CHASE</button>
+        <button type="button" class="icon-btn active hide-mobile" id="btn-telemetry" title="Toggle Live Aerodynamics Forces">PHYSICS</button>
+        <button type="button" class="icon-btn" id="btn-touch-toggle" title="Toggle On-Screen Touch Flight Controls">TOUCH UI</button>
+        <button type="button" class="icon-btn" id="btn-audio" title="Toggle Synthesized Flight Audio">SFX: ON</button>
+        <button type="button" class="icon-btn" id="btn-menu" title="Open Hangar &amp; Download Menu [Esc]">MENU</button>
+      </div>
+    </header>
+
+    <div class="center-banner" id="center-banner" role="status" aria-live="polite"></div>
+
+    <!-- Real-Time FlightPhysicsBody Telemetry Readout -->
+    <aside class="telemetry-card" id="telemetry-card" aria-label="Live Aerodynamics Telemetry">
+      <div class="telemetry-title">FlightPhysicsBody Telemetry</div>
+      <div class="telemetry-row"><span>Wing Lift</span><span id="tel-lift">0.0 kN</span></div>
+      <div class="telemetry-row"><span>Total Drag</span><span id="tel-drag">0.0 kN</span></div>
+      <div class="telemetry-row"><span>Engine Thrust</span><span id="tel-thrust">0.0 kN</span></div>
+      <div class="telemetry-row"><span>Air Density (ρ)</span><span id="tel-rho">1.225 kg/m³</span></div>
+      <div class="telemetry-row"><span>AoA / Stall</span><span id="tel-aoa">0.0° / 22°</span></div>
+    </aside>
+
+    <!-- Mobile & Tablet Multi-Touch Flight Controls -->
+    <section class="touch-controls hidden" id="touch-controls" aria-label="Touch Flight Controls">
+      <div class="touch-stick-zone" id="touch-stick-zone">
+        <div class="touch-stick-knob" id="touch-stick-knob"></div>
+      </div>
+      <div class="touch-throttle-zone" id="touch-throttle-zone">
+        <div class="touch-throttle-fill" id="touch-throttle-fill"></div>
+        <div class="touch-throttle-label">THROTTLE</div>
+      </div>
+      <div class="touch-combat-cluster">
+        <button type="button" class="touch-btn gun-btn" id="touch-gun-btn">GUN</button>
+        <button type="button" class="touch-btn msl-btn" id="touch-msl-btn">MSL</button>
+        <button type="button" class="touch-btn" id="touch-flr-btn">FLARE</button>
+        <button type="button" class="touch-btn" id="touch-tgt-btn">TARGET</button>
+      </div>
+    </section>
+
+    <!-- Hangar Briefing & Offline Download Modal -->
+    <section class="overlay-screen" id="hangar-overlay" aria-labelledby="hangar-title">
+      <div class="hangar-modal">
+        <div class="hangar-header">
+          <div>
+            <div class="hangar-kicker">Quaternion Flight Physics Engine · 60 Hz Fixed Timestep</div>
+            <h1 id="hangar-title">Aerial Combat Simulator</h1>
+            <p class="hangar-subtitle">Real-time Angle-of-Attack lift &amp; post-stall recovery, exponential altitude air-density drop-off, and induced-drag energy dogfighting.</p>
+          </div>
+        </div>
+
+        <div class="section-label">1. Select Airframe</div>
+        <div class="aircraft-grid" id="aircraft-grid"></div>
+
+        <div class="config-row">
+          <div>
+            <div class="section-label">2. Mission Profile</div>
+            <div class="mode-selector">
+              <button type="button" class="mode-btn selected" id="mode-dogfight" data-mode="dogfight">
+                <div class="mode-btn-title">Squadron Dogfight Waves</div>
+                <div class="mode-btn-sub">Engage escalating AI fighter patrols over the volcanic archipelago with cannons, IR missiles, and flares.</div>
+              </button>
+              <button type="button" class="mode-btn" id="mode-sandbox" data-mode="sandbox">
+                <div class="mode-btn-title">Free Flight &amp; Physics Sandbox</div>
+                <div class="mode-btn-sub">Test high-altitude climb envelopes, stall recovery, and energy retention with live force telemetry.</div>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-label">Flight Deck Controls (Desktop &amp; Touch)</div>
+            <div class="controls-guide">
+              <div class="key-pair"><span>Pitch Up / Down</span><span><kbd>S</kbd> <kbd>W</kbd> / <kbd>↓</kbd> <kbd>↑</kbd></span></div>
+              <div class="key-pair"><span>Roll Left / Right</span><span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></span></div>
+              <div class="key-pair"><span>Rudder Yaw</span><span><kbd>Q</kbd> <kbd>E</kbd></span></div>
+              <div class="key-pair"><span>Throttle / Afterburner</span><span><kbd>Shift</kbd> <kbd>Ctrl</kbd></span></div>
+              <div class="key-pair"><span>Fire Cannons</span><span><kbd>Space</kbd> / <kbd>Click</kbd></span></div>
+              <div class="key-pair"><span>Launch IR Missile</span><span><kbd>X</kbd> / <kbd>Right-Click</kbd></span></div>
+              <div class="key-pair"><span>Deploy Flares</span><span><kbd>C</kbd></span></div>
+              <div class="key-pair"><span>Target / Camera / Mouse</span><span><kbd>T</kbd> / <kbd>V</kbd> / <kbd>M</kbd></span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="action-footer">
+          <div class="secondary-actions">
+            <a class="secondary-btn" id="download-offline-btn" href="./AerialCombatSim-Offline.html" download="AerialCombatSim-Offline.html">
+              ↓ Download Offline Game (.html)
+            </a>
+            <a class="secondary-btn" id="github-releases-link" href="https://github.com/Scofather/aerial-combat-sim/releases/latest" target="_blank" rel="noopener">
+              GitHub Releases &amp; C# Binaries
+            </a>
+          </div>
+          <div class="secondary-actions">
+            <button type="button" class="secondary-btn" id="restart-btn" style="display:none;">New Sortie</button>
+            <button type="button" class="primary-launch-btn" id="launch-btn">Launch Sortie</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./js/game.js"></script>
+</body>
+</html>

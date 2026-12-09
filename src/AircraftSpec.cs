@@ -64,5 +64,17 @@ namespace AerialCombatSim
             stallAngleDeg: 22f,
             altitudePowerDrop: 0.70f
         );
+
+        public static readonly AircraftSpec DeltaInterceptor = new(
+            name: "X-29 Canard Delta",
+            massKg: 11200f,
+            wingAreaM2: 46.0f,
+            maxThrustNewtons: 158000f,
+            baseDragCoeff: 0.019f,
+            inducedDragFactor: 0.064f,
+            liftSlope: 4.35f,
+            stallAngleDeg: 25f,
+            altitudePowerDrop: 0.65f
+        );
     }
 }
