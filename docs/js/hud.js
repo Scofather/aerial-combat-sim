@@ -1,8 +1,10 @@
-// Military Avionics Canvas 2D Heads-Up Display (HUD), Lead-Computing Sight, & 360 Tactical Radar
-import { Vec3, Quat, Mat4 } from './math3d.js';
+// Sandbox Flight Avionics Heads-Up Display (HUD), Compass Tape, Airport/Carrier Waypoints, Variometer & Archipelago Map
+import { Vec3, Mat4 } from './math3d.js';
+import { SANDBOX_LOCATIONS } from './physics.js';
 
 const HUD_GREEN = '#3bf28c';
 const HUD_GREEN_DIM = 'rgba(59, 242, 140, 0.42)';
+const HUD_CYAN = '#38bdf8';
 const HUD_AMBER = '#f5a623';
 const HUD_RED = '#ff4d4d';
 
@@ -30,7 +32,7 @@ export class AvionicsHUD {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
-    if (!state.inFlight) {
+    if (!state.inFlight || !state.hudVisible) {
       ctx.restore();
       return;
     }
@@ -41,27 +43,20 @@ export class AvionicsHUD {
     const cx = w * 0.5;
     const cy = h * 0.5;
 
-    // 1. High-G Blackout / Negative-G Redout & Damage Vignette
-    if (tel.gLoad > 6.8 || tel.gLoad < -2.2 || player.hitFlash > 0) {
-      let color = '0, 0, 0';
-      let alpha = 0;
-      if (player.hitFlash > 0) {
-        color = '255, 50, 40';
-        alpha = Math.min(0.45, player.hitFlash * 0.45);
-      } else if (tel.gLoad > 6.8) {
-        alpha = Math.min(0.68, (tel.gLoad - 6.8) / 4.5);
-      } else {
-        color = '190, 20, 20';
-        alpha = Math.min(0.55, (-2.2 - tel.gLoad) / 3.0);
-      }
-      const grad = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.22, cx, cy, Math.max(w, h) * 0.72);
+    // 1. High-G Vignette (> 7G or < -2.5G)
+    if (tel.gLoad > 7.0 || tel.gLoad < -2.5) {
+      const isRed = tel.gLoad < -2.5;
+      const color = isRed ? '190, 20, 20' : '0, 0, 0';
+      const alpha = isRed
+        ? Math.min(0.50, (-2.5 - tel.gLoad) / 3.2)
+        : Math.min(0.62, (tel.gLoad - 7.0) / 4.8);
+      const grad = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.25, cx, cy, Math.max(w, h) * 0.75);
       grad.addColorStop(0, `rgba(${color}, 0)`);
       grad.addColorStop(1, `rgba(${color}, ${alpha.toFixed(3)})`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
     }
 
-    // Cockpit canopy frame lines in first-person mode
     if (state.cameraMode === 'cockpit') {
       this.drawCockpitFrame(ctx, w, h);
     }
@@ -69,14 +64,16 @@ export class AvionicsHUD {
     ctx.font = '600 12px "JetBrains Mono", Consolas, monospace';
     ctx.lineWidth = 1.4;
 
-    // 2. Boresight Nose Crosshair & Prograde Flight Path Vector (FPV)
+    // 2. Heading Compass Tape at top center
+    this.drawHeadingTape(ctx, cx, 58, body);
+
+    // 3. Boresight Nose Reference & True Airspeed Flight Path Vector (FPV)
     const forward = body.getForward();
     const boresightWorld = Vec3.addScaled(body.position, forward, 800);
     const boreScr = Mat4.projectToScreen(boresightWorld, viewProj, w, h);
     const bx = boreScr.inFront ? boreScr.x : cx;
     const by = boreScr.inFront ? boreScr.y : cy;
 
-    // Nose boresight "W" / "+" symbol
     ctx.strokeStyle = HUD_GREEN;
     ctx.beginPath();
     ctx.moveTo(bx - 14, by); ctx.lineTo(bx - 5, by);
@@ -84,8 +81,7 @@ export class AvionicsHUD {
     ctx.moveTo(bx, by - 10); ctx.lineTo(bx, by - 4);
     ctx.stroke();
 
-    // True Velocity Flight Path Vector (shows real AoA drift!)
-    if (tel.speed > 5) {
+    if (tel.speed > 4) {
       const velWorld = Vec3.addScaled(body.position, Vec3.normalizeSafe(body.velocity), 800);
       const fpv = Mat4.projectToScreen(velWorld, viewProj, w, h);
       if (fpv.inFront && fpv.onScreen) {
@@ -99,37 +95,33 @@ export class AvionicsHUD {
       }
     }
 
-    // 3. Artificial Horizon & Pitch Ladder around screen center
+    // 4. Artificial Horizon & Pitch Ladder
     this.drawPitchHorizon(ctx, cx, cy, body, Math.min(w, h));
 
-    // 4. Airspeed (Left Tape) & Altitude (Right Tape)
-    const hudRadius = Math.min(w * 0.28, 220);
-    this.drawPrimaryTapes(ctx, cx, cy, hudRadius, player, tel, timeSec);
+    // 5. Left & Right Primary Flight Tapes + Config Indicators
+    const hudRadius = Math.min(w * 0.28, 225);
+    this.drawPrimaryTapes(ctx, cx, cy, hudRadius, state, player, tel);
 
-    // 5. Enemy Target Boxes, Lead-Computing Gun Pipper, & Missile Lock Diamond
-    this.drawTargetSymbology(ctx, w, h, cx, cy, state, viewProj, timeSec);
-
-    // 6. 360° Tactical Radar Scope (top-right below top bar)
-    this.drawRadar(ctx, w - 76, 118, 54, state);
-
-    // 7. Critical Warnings (STALL / PULL UP / MISSILE LAUNCH)
-    let warnY = cy - 115;
-    ctx.textAlign = 'center';
-    if (state.incomingMissileAlert && Math.floor(timeSec * 8) % 2 === 0) {
-      ctx.font = '700 15px "JetBrains Mono", Consolas, monospace';
-      ctx.fillStyle = HUD_RED;
-      ctx.fillText('MISSILE LAUNCH — DEPLOY FLARES [C]', cx, warnY);
-      warnY -= 22;
+    // 6. 3D Airport, Carrier & Sky Ring Navigation Waypoint Markers
+    if (state.waypointsVisible) {
+      this.drawWaypoints(ctx, w, h, state, viewProj);
     }
+
+    // 7. Archipelago Navigation Minimap (top-left below top bar so right side stays clear for Sandbox Lab drawer)
+    this.drawArchipelagoMap(ctx, 74, 118, 52, state);
+
+    // 8. Advisory Warnings (STALL / GEAR UP ON APPROACH)
+    let warnY = cy - 118;
+    ctx.textAlign = 'center';
     if (tel.isStalling && Math.floor(timeSec * 6) % 2 === 0) {
-      ctx.font = '700 15px "JetBrains Mono", Consolas, monospace';
+      ctx.font = '700 14px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = HUD_RED;
-      ctx.fillText(`STALL WARNING  AoA ${tel.aoaDeg.toFixed(1)}°`, cx, warnY);
-      warnY -= 22;
-    } else if (tel.altitude < 160 && body.velocity.y < -18) {
-      ctx.font = '700 15px "JetBrains Mono", Consolas, monospace';
+      ctx.fillText(`STALL  AoA ${tel.aoaDeg.toFixed(1)}°`, cx, warnY);
+      warnY -= 20;
+    } else if (!body.onGround && !body.gearDown && tel.agl < 65 && tel.airspeed < 95 && body.velocity.y < -1.5) {
+      ctx.font = '700 13px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = HUD_AMBER;
-      ctx.fillText('PULL UP', cx, warnY);
+      ctx.fillText('CHECK LANDING GEAR [G]', cx, warnY);
     }
 
     ctx.restore();
@@ -137,24 +129,69 @@ export class AvionicsHUD {
 
   drawCockpitFrame(ctx, w, h) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(22, 32, 42, 0.88)';
+    ctx.strokeStyle = 'rgba(20, 30, 40, 0.88)';
     ctx.lineWidth = 14;
     ctx.beginPath();
-    // Canopy bow arch
     ctx.moveTo(w * 0.14, h);
     ctx.quadraticCurveTo(w * 0.24, h * 0.14, w * 0.5, h * 0.10);
     ctx.quadraticCurveTo(w * 0.76, h * 0.14, w * 0.86, h);
     ctx.stroke();
 
-    // Subtle HUD combiner glass tint
-    ctx.fillStyle = 'rgba(59, 242, 140, 0.025)';
-    ctx.strokeStyle = 'rgba(59, 242, 140, 0.22)';
-    ctx.lineWidth = 1.5;
-    const gw = Math.min(380, w * 0.56);
-    const gh = Math.min(280, h * 0.52);
+    ctx.fillStyle = 'rgba(59, 242, 140, 0.02)';
+    ctx.strokeStyle = 'rgba(59, 242, 140, 0.20)';
+    ctx.lineWidth = 1.4;
+    const gw = Math.min(390, w * 0.56);
+    const gh = Math.min(285, h * 0.52);
     ctx.fillRect((w - gw) * 0.5, (h - gh) * 0.5, gw, gh);
     ctx.strokeRect((w - gw) * 0.5, (h - gh) * 0.5, gw, gh);
     ctx.restore();
+  }
+
+  drawHeadingTape(ctx, cx, topY, body) {
+    const fwd = body.getForward();
+    // 0 deg = North (+Z), 90 deg = East (-X), 180 deg = South (-Z), 270 deg = West (+X)
+    let hdg = Math.atan2(-fwd.x, fwd.z) * (180 / Math.PI);
+    if (hdg < 0) hdg += 360;
+
+    const tapeW = 210;
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 16, 22, 0.52)';
+    ctx.strokeStyle = HUD_GREEN_DIM;
+    ctx.fillRect(cx - tapeW * 0.5, topY - 14, tapeW, 24);
+    ctx.strokeRect(cx - tapeW * 0.5, topY - 14, tapeW, 24);
+
+    ctx.beginPath();
+    ctx.rect(cx - tapeW * 0.5, topY - 14, tapeW, 24);
+    ctx.clip();
+
+    const pxPerDeg = 2.4;
+    const labels = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW', 360: 'N' };
+    ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = HUD_GREEN;
+
+    const startDeg = Math.floor((hdg - 50) / 15) * 15;
+    const endDeg = Math.ceil((hdg + 50) / 15) * 15;
+    for (let d = startDeg; d <= endDeg; d += 15) {
+      const norm = ((d % 360) + 360) % 360;
+      const x = cx + (d - hdg) * pxPerDeg;
+      ctx.beginPath();
+      ctx.moveTo(x, topY + 10);
+      ctx.lineTo(x, topY + 5);
+      ctx.stroke();
+      const txt = labels[norm] || `${String(Math.round(norm / 10)).padStart(2, '0')}`;
+      ctx.fillText(txt, x, topY + 1);
+    }
+    ctx.restore();
+
+    // Lubber caret
+    ctx.fillStyle = HUD_GREEN;
+    ctx.beginPath();
+    ctx.moveTo(cx, topY + 11);
+    ctx.lineTo(cx - 4, topY + 17);
+    ctx.lineTo(cx + 4, topY + 17);
+    ctx.closePath();
+    ctx.fill();
   }
 
   drawPitchHorizon(ctx, cx, cy, body, minDim) {
@@ -170,7 +207,6 @@ export class AvionicsHUD {
     ctx.translate(cx, cy);
     ctx.rotate(rollRad);
 
-    // Clip pitch ladder to clean central window
     ctx.beginPath();
     ctx.rect(-115, -100, 230, 200);
     ctx.clip();
@@ -186,7 +222,6 @@ export class AvionicsHUD {
       if (Math.abs(dy) > 105) continue;
 
       if (deg === 0) {
-        // Main horizon bar
         ctx.strokeStyle = HUD_GREEN;
         ctx.beginPath();
         ctx.moveTo(-88, dy); ctx.lineTo(-26, dy);
@@ -219,12 +254,13 @@ export class AvionicsHUD {
     ctx.restore();
   }
 
-  drawPrimaryTapes(ctx, cx, cy, offset, player, tel, timeSec) {
-    const leftX = Math.max(68, cx - offset);
-    const rightX = Math.min(this.canvas.clientWidth - 68, cx + offset);
+  drawPrimaryTapes(ctx, cx, cy, offset, state, player, tel) {
+    const leftX = Math.max(72, cx - offset);
+    const rightX = Math.min(this.canvas.clientWidth - 82, cx + offset);
+    const body = player.body;
 
-    // Left: Speed (Knots + m/s + Mach + Throttle)
-    const knots = tel.speed * 1.94384;
+    // Left: Airspeed (Knots + m/s + Mach + G + AoA)
+    const knots = tel.airspeed * 1.94384;
     ctx.strokeStyle = HUD_GREEN;
     ctx.fillStyle = 'rgba(8, 16, 20, 0.56)';
     ctx.fillRect(leftX - 58, cy - 16, 66, 32);
@@ -239,157 +275,119 @@ export class AvionicsHUD {
 
     ctx.textAlign = 'left';
     ctx.font = '500 11px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText(`${tel.speed.toFixed(0)} m/s`, leftX - 58, cy + 32);
+    ctx.fillText(`${tel.airspeed.toFixed(0)} m/s`, leftX - 58, cy + 32);
     ctx.fillText(`M ${tel.mach.toFixed(2)}`, leftX - 58, cy + 46);
-    ctx.fillStyle = tel.gLoad > 6.5 ? HUD_AMBER : HUD_GREEN;
+    ctx.fillStyle = Math.abs(tel.gLoad) > 6.5 ? HUD_AMBER : HUD_GREEN;
     ctx.fillText(`${tel.gLoad.toFixed(1)} G`, leftX - 58, cy + 60);
     ctx.fillStyle = tel.isStalling ? HUD_RED : HUD_GREEN;
     ctx.fillText(`AoA ${tel.aoaDeg.toFixed(1)}°`, leftX - 58, cy + 74);
 
-    // Throttle vertical gauge
+    // Throttle gauge
     const barX = leftX - 72;
     const barH = 92;
     const barY = cy - 46;
     ctx.strokeStyle = HUD_GREEN_DIM;
     ctx.strokeRect(barX, barY, 7, barH);
     const fillH = barH * player.throttle;
-    ctx.fillStyle = (player.throttle > 0.82 && player.body.spec.id !== 'VintageProp') ? HUD_AMBER : HUD_GREEN;
+    const isAB = player.throttle > 0.82 && (body.spec.id === 'ModernJet' || body.spec.id === 'DeltaInterceptor');
+    ctx.fillStyle = isAB ? HUD_AMBER : HUD_GREEN;
     ctx.fillRect(barX + 1, barY + barH - fillH, 5, fillH);
-    ctx.font = '500 9px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText(player.throttle > 0.82 && player.body.spec.id !== 'VintageProp' ? 'A/B' : `THR ${Math.round(player.throttle * 100)}%`, leftX - 58, cy - 26);
+    ctx.font = '500 9.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillText(isAB ? 'A/B ON' : `THR ${Math.round(player.throttle * 100)}%`, leftX - 58, cy - 26);
 
-    // Right: Altitude (m) & Vertical Speed & Weapons/Hull
+    // Right: Altitude MSL + Radar Altimeter AGL + Vertical Speed / Thermal Lift + Systems
     ctx.strokeStyle = HUD_GREEN;
     ctx.fillStyle = 'rgba(8, 16, 20, 0.56)';
-    ctx.fillRect(rightX - 8, cy - 16, 72, 32);
-    ctx.strokeRect(rightX - 8, cy - 16, 72, 32);
+    ctx.fillRect(rightX - 8, cy - 16, 74, 32);
+    ctx.strokeRect(rightX - 8, cy - 16, 74, 32);
 
     ctx.fillStyle = HUD_GREEN;
     ctx.textAlign = 'right';
     ctx.font = '700 14px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText(`${Math.round(tel.altitude)}`, rightX + 46, cy + 5);
+    ctx.fillText(`${Math.round(tel.altitude)}`, rightX + 47, cy + 5);
     ctx.font = '500 9px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText('M', rightX + 59, cy + 4);
+    ctx.fillText('M', rightX + 61, cy + 4);
 
-    const vsi = player.body.velocity.y;
     ctx.textAlign = 'left';
-    ctx.font = '500 11px "JetBrains Mono", Consolas, monospace';
-    ctx.fillText(`VSI ${vsi >= 0 ? '+' : ''}${vsi.toFixed(0)} m/s`, rightX - 8, cy + 32);
-    ctx.fillText(`MSL ${player.missilesLeft}/${player.body.spec.missileCount}`, rightX - 8, cy + 46);
-    ctx.fillText(`FLR ${player.flaresLeft}`, rightX - 8, cy + 60);
+    ctx.font = '500 10.5px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = tel.agl < 50 ? HUD_AMBER : HUD_GREEN;
+    ctx.fillText(body.onGround ? `ON ${body.surfaceType.toUpperCase()}` : `AGL ${Math.round(tel.agl)}m`, rightX - 8, cy - 26);
 
-    const hpPct = Math.max(0, Math.round((player.hp / player.body.spec.maxHp) * 100));
-    ctx.fillStyle = hpPct < 35 ? HUD_RED : (hpPct < 65 ? HUD_AMBER : HUD_GREEN);
-    ctx.fillText(`HULL ${hpPct}%`, rightX - 8, cy - 26);
+    const vsi = body.velocity.y;
+    ctx.fillStyle = HUD_GREEN;
+    ctx.fillText(`VSI ${vsi >= 0 ? '+' : ''}${vsi.toFixed(1)} m/s`, rightX - 8, cy + 32);
+
+    // Flight config status pills (Gear, Flaps, Brakes, Smoke, Thermal Lift)
+    ctx.fillStyle = body.gearDown ? HUD_GREEN : HUD_GREEN_DIM;
+    ctx.fillText(`GEAR ${body.gearDown ? 'DOWN' : 'UP'}`, rightX - 8, cy + 46);
+
+    ctx.fillStyle = body.flaps01 > 0 ? HUD_AMBER : HUD_GREEN_DIM;
+    ctx.fillText(`FLAPS ${Math.round(body.flaps01 * 100)}%`, rightX - 8, cy + 60);
+
+    if (body.brakes01 > 0.1) {
+      ctx.fillStyle = HUD_AMBER;
+      ctx.fillText(body.onGround ? 'WHEEL BRK' : 'AIRBRAKE', rightX - 8, cy + 74);
+    } else if (tel.updraftMs > 0.6) {
+      ctx.fillStyle = HUD_CYAN;
+      ctx.fillText(`THERMAL +${tel.updraftMs.toFixed(1)}`, rightX - 8, cy + 74);
+    } else if (state.smokeColor !== 'off') {
+      ctx.fillStyle = HUD_CYAN;
+      ctx.fillText(`SMOKE ${state.smokeColor.toUpperCase()}`, rightX - 8, cy + 74);
+    }
   }
 
-  drawTargetSymbology(ctx, w, h, cx, cy, state, viewProj, timeSec) {
-    const player = state.player;
-    for (let i = 0; i < state.enemies.length; i++) {
-      const enemy = state.enemies[i];
-      if (!enemy.alive) continue;
+  drawWaypoints(ctx, w, h, state, viewProj) {
+    const pPos = state.player.body.position;
+    const locs = [
+      SANDBOX_LOCATIONS.mainRunway,
+      SANDBOX_LOCATIONS.carrier,
+      SANDBOX_LOCATIONS.mountainStrip
+    ];
 
-      const isSelected = (enemy === state.lockedTarget);
-      const dist = Vec3.distance(player.body.position, enemy.body.position);
-      const proj = Mat4.projectToScreen(enemy.body.position, viewProj, w, h);
+    ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
+    ctx.textAlign = 'center';
 
-      if (proj.inFront && proj.onScreen) {
-        const boxSize = isSelected ? 17 : 12;
-        ctx.strokeStyle = isSelected ? (state.lockState === 'locked' ? HUD_RED : HUD_GREEN) : HUD_GREEN_DIM;
-        ctx.lineWidth = isSelected ? 1.6 : 1.1;
-        ctx.strokeRect(proj.x - boxSize * 0.5, proj.y - boxSize * 0.5, boxSize, boxSize);
+    for (const loc of locs) {
+      const wpPos = { x: loc.x, y: loc.elevation + 24, z: loc.z };
+      const dist = Vec3.distance(pPos, wpPos);
+      if (dist < 140) continue; // Don't clutter HUD while sitting right on that runway
+      const scr = Mat4.projectToScreen(wpPos, viewProj, w, h);
+      if (!scr.inFront || !scr.onScreen) continue;
 
-        // Enemy Hull micro-bar
-        const hpFrac = Math.max(0, enemy.hp / enemy.body.spec.maxHp);
-        ctx.fillStyle = hpFrac < 0.35 ? HUD_RED : HUD_GREEN;
-        ctx.fillRect(proj.x - boxSize * 0.5, proj.y - boxSize * 0.5 - 5, boxSize * hpFrac, 2.5);
+      ctx.save();
+      ctx.translate(scr.x, scr.y);
+      ctx.rotate(Math.PI * 0.25);
+      ctx.strokeStyle = loc.id === 'carrier' ? HUD_CYAN : HUD_GREEN_DIM;
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-5, -5, 10, 10);
+      ctx.restore();
 
-        ctx.font = '500 10px "JetBrains Mono", Consolas, monospace';
-        ctx.fillStyle = isSelected ? HUD_GREEN : HUD_GREEN_DIM;
-        ctx.textAlign = 'left';
-        const distLabel = dist >= 1000 ? `${(dist / 1000).toFixed(1)}km` : `${Math.round(dist)}m`;
-        ctx.fillText(`${enemy.callsign} ${distLabel}`, proj.x + boxSize * 0.5 + 5, proj.y + 3);
+      ctx.fillStyle = loc.id === 'carrier' ? HUD_CYAN : HUD_GREEN_DIM;
+      const dStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)}km` : `${Math.round(dist)}m`;
+      ctx.fillText(`${loc.shortCode} ${dStr}`, scr.x, scr.y - 11);
+    }
 
-        // Selected Target: Lead-Computing Gun Pipper & Missile Seeker Diamond
-        if (isSelected) {
-          // Gun Lead Pipper (when within 1,300m)
-          if (dist < 1300) {
-            const muzzle = player.body.spec.gunMuzzleSpeed + player.body.telemetry.speed * 0.5;
-            const tFlight = dist / muzzle;
-            const leadWorld = Vec3.add(
-              Vec3.addScaled(enemy.body.position, enemy.body.velocity, tFlight),
-              { x: 0, y: 0.5 * 9.81 * tFlight * tFlight, z: 0 } // gravity drop compensation
-            );
-            const leadProj = Mat4.projectToScreen(leadWorld, viewProj, w, h);
-            if (leadProj.inFront) {
-              ctx.strokeStyle = dist < 850 ? HUD_AMBER : HUD_GREEN_DIM;
-              ctx.beginPath();
-              ctx.moveTo(proj.x, proj.y);
-              ctx.lineTo(leadProj.x, leadProj.y);
-              ctx.stroke();
-
-              ctx.beginPath();
-              ctx.arc(leadProj.x, leadProj.y, 9, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.beginPath();
-              ctx.arc(leadProj.x, leadProj.y, 2, 0, Math.PI * 2);
-              ctx.fillStyle = HUD_AMBER;
-              ctx.fill();
-            }
-          }
-
-          // IR Missile Lock Diamond
-          if (state.lockProgress > 0.05) {
-            const shrink = (1.0 - state.lockProgress) * 26;
-            const dSize = 14 + shrink;
-            ctx.save();
-            ctx.translate(proj.x, proj.y);
-            ctx.rotate(Math.PI * 0.25);
-            ctx.strokeStyle = state.lockState === 'locked' ? HUD_RED : HUD_AMBER;
-            ctx.lineWidth = 1.8;
-            ctx.strokeRect(-dSize * 0.5, -dSize * 0.5, dSize, dSize);
-            ctx.restore();
-
-            if (state.lockState === 'locked') {
-              ctx.fillStyle = HUD_RED;
-              ctx.textAlign = 'center';
-              ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
-              ctx.fillText('SHOOT [X]', proj.x, proj.y + 26);
-            }
-          }
-        }
-      } else {
-        // Off-screen bandit locator chevron along circular HUD perimeter
-        const invCam = Quat.conjugate(player.body.orientation);
-        const rel = Quat.transformVec3(Vec3.sub(enemy.body.position, player.body.position), invCam);
-        // Screen right corresponds to -X in local coordinates, screen up is +Y
-        const screenDx = -rel.x;
-        const screenDy = -rel.y;
-        const ang = Math.atan2(screenDy, screenDx);
-        const ringR = Math.min(w, h) * 0.36;
-        const ax = cx + Math.cos(ang) * ringR;
-        const ay = cy + Math.sin(ang) * ringR;
-
-        ctx.save();
-        ctx.translate(ax, ay);
-        ctx.rotate(ang);
-        ctx.fillStyle = isSelected ? HUD_AMBER : HUD_GREEN_DIM;
+    // Highlight Next Active Sky Ring
+    if (state.ringsEnabled && state.rings[state.nextRingIndex]) {
+      const ring = state.rings[state.nextRingIndex];
+      const dist = Vec3.distance(pPos, ring.position);
+      const scr = Mat4.projectToScreen(ring.position, viewProj, w, h);
+      if (scr.inFront && scr.onScreen) {
+        ctx.strokeStyle = HUD_AMBER;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(9, 0);
-        ctx.lineTo(-6, -5.5);
-        ctx.lineTo(-3, 0);
-        ctx.lineTo(-6, 5.5);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        ctx.arc(scr.x, scr.y, 11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = HUD_AMBER;
+        ctx.fillText(`GATE ${state.nextRingIndex + 1}/${state.rings.length} · ${Math.round(dist)}m`, scr.x, scr.y - 15);
       }
     }
   }
 
-  drawRadar(ctx, rx, ry, rad, state) {
+  drawArchipelagoMap(ctx, rx, ry, rad, state) {
     ctx.save();
     ctx.fillStyle = 'rgba(10, 18, 24, 0.74)';
-    ctx.strokeStyle = 'rgba(59, 242, 140, 0.36)';
+    ctx.strokeStyle = 'rgba(59, 242, 140, 0.34)';
     ctx.lineWidth = 1.2;
 
     ctx.beginPath();
@@ -397,64 +395,62 @@ export class AvionicsHUD {
     ctx.fill();
     ctx.stroke();
 
-    // Inner range ring & FOV cone
-    ctx.strokeStyle = 'rgba(59, 242, 140, 0.16)';
+    ctx.strokeStyle = 'rgba(59, 242, 140, 0.14)';
     ctx.beginPath();
     ctx.arc(rx, ry, rad * 0.5, 0, Math.PI * 2);
-    ctx.moveTo(rx, ry);
-    ctx.lineTo(rx - rad * 0.55, ry - rad * 0.82);
-    ctx.moveTo(rx, ry);
-    ctx.lineTo(rx + rad * 0.55, ry - rad * 0.82);
     ctx.stroke();
-
-    // Player center triangle
-    ctx.fillStyle = HUD_GREEN;
-    ctx.beginPath();
-    ctx.moveTo(rx, ry - 4);
-    ctx.lineTo(rx - 3, ry + 3);
-    ctx.lineTo(rx + 3, ry + 3);
-    ctx.closePath();
-    ctx.fill();
 
     const pBody = state.player.body;
     const pFwd = pBody.getForward();
-    const heading = Math.atan2(-pFwd.x, pFwd.z); // 0 = +Z, +angle = starboard (-X)
-    const maxRadarRange = 5500;
+    const heading = Math.atan2(-pFwd.x, pFwd.z);
+    const mapRange = 10500;
 
-    // Plot enemies
-    for (let i = 0; i < state.enemies.length; i++) {
-      const e = state.enemies[i];
-      if (!e.alive) continue;
-      const dx = e.body.position.x - pBody.position.x;
-      const dz = e.body.position.z - pBody.position.z;
-      // Convert world (+X left, +Z fwd) into player-heading-up radar space
-      const worldBearing = Math.atan2(-dx, dz);
-      const relAng = worldBearing - heading;
-      const distFrac = Math.min(0.92, Math.hypot(dx, dz) / maxRadarRange);
+    const plotWorld = (wx, wz) => {
+      const dx = wx - pBody.position.x;
+      const dz = wz - pBody.position.z;
+      const bearing = Math.atan2(-dx, dz) - heading;
+      const frac = Math.min(0.90, Math.hypot(dx, dz) / mapRange);
+      return {
+        x: rx + Math.sin(bearing) * rad * frac,
+        y: ry - Math.cos(bearing) * rad * frac
+      };
+    };
 
-      const bx = rx + Math.sin(relAng) * rad * distFrac;
-      const by = ry - Math.cos(relAng) * rad * distFrac;
+    // Plot Runways & Carrier icons
+    for (const loc of [SANDBOX_LOCATIONS.mainRunway, SANDBOX_LOCATIONS.mountainStrip, SANDBOX_LOCATIONS.carrier]) {
+      const pt = plotWorld(loc.x, loc.z);
+      ctx.fillStyle = loc.id === 'carrier' ? HUD_CYAN : HUD_GREEN;
+      ctx.fillRect(pt.x - 2.5, pt.y - 2.5, 5, 5);
+    }
 
-      ctx.fillStyle = (e === state.lockedTarget) ? HUD_AMBER : HUD_RED;
+    // Plot Next Sky Ring
+    if (state.ringsEnabled && state.rings[state.nextRingIndex]) {
+      const r = state.rings[state.nextRingIndex];
+      const pt = plotWorld(r.position.x, r.position.z);
+      ctx.strokeStyle = HUD_AMBER;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(bx, by, (e === state.lockedTarget) ? 3.4 : 2.5, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Plot Formation Wingmen
+    for (const wm of state.wingmen) {
+      const pt = plotWorld(wm.body.position.x, wm.body.position.z);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Plot active missiles
-    for (let i = 0; i < state.missiles.length; i++) {
-      const m = state.missiles[i];
-      const dx = m.position.x - pBody.position.x;
-      const dz = m.position.z - pBody.position.z;
-      const worldBearing = Math.atan2(-dx, dz);
-      const relAng = worldBearing - heading;
-      const distFrac = Math.min(0.92, Math.hypot(dx, dz) / maxRadarRange);
-      const bx = rx + Math.sin(relAng) * rad * distFrac;
-      const by = ry - Math.cos(relAng) * rad * distFrac;
-
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(bx - 1.5, by - 1.5, 3, 3);
-    }
+    // Player center aircraft icon
+    ctx.fillStyle = HUD_GREEN;
+    ctx.beginPath();
+    ctx.moveTo(rx, ry - 4.5);
+    ctx.lineTo(rx - 3.5, ry + 3.5);
+    ctx.lineTo(rx + 3.5, ry + 3.5);
+    ctx.closePath();
+    ctx.fill();
 
     ctx.restore();
   }

@@ -76,5 +76,29 @@ namespace AerialCombatSim
             stallAngleDeg: 25f,
             altitudePowerDrop: 0.65f
         );
+
+        public static readonly AircraftSpec BushProp = new(
+            name: "Backcountry STOL Turboprop",
+            massKg: 1450f,
+            wingAreaM2: 19.8f,
+            maxThrustNewtons: 11800f,
+            baseDragCoeff: 0.028f,
+            inducedDragFactor: 0.038f,
+            liftSlope: 5.3f,
+            stallAngleDeg: 19f,
+            altitudePowerDrop: 1.05f
+        );
+
+        public static readonly AircraftSpec Sailplane = new(
+            name: "ASW-28 Touring Sailplane",
+            massKg: 540f,
+            wingAreaM2: 18.5f,
+            maxThrustNewtons: 2600f,
+            baseDragCoeff: 0.0095f,
+            inducedDragFactor: 0.018f,
+            liftSlope: 5.9f,
+            stallAngleDeg: 15.5f,
+            altitudePowerDrop: 0.90f
+        );
     }
 }

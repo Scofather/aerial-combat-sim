@@ -3,44 +3,134 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Aerial Combat Simulator — 3D Flight Physics Dogfight Game</title>
-  <meta name="description" content="Playable 3D aerial combat dogfight simulator powered by quaternion flight physics, Angle-of-Attack stall modeling, altitude air-density scaling, and energy management." />
+  <title>Archipelago Flight Sandbox — 3D Flight Physics &amp; Aerobatics Simulator</title>
+  <meta name="description" content="Open-world 3D flight physics sandbox: take off and land on runways, bush strips, and an offshore aircraft carrier, soar mountain thermals, customize gravity and weather live, and fly aerobatic sky rings." />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><polygon points='16,2 28,28 16,22 4,28' fill='%233bf28c'/></svg>" />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
   <main id="viewport-container">
-    <canvas id="gl-canvas" aria-label="3D Aerial Combat Viewport"></canvas>
+    <canvas id="gl-canvas" aria-label="3D Flight Sandbox Viewport"></canvas>
     <canvas id="hud-canvas" aria-hidden="true"></canvas>
 
-    <!-- Top Tactical Avionics Bar -->
+    <!-- Top Flight Deck Bar -->
     <header class="top-bar">
       <div class="top-bar-group">
-        <div class="chip" id="chip-mission">MODE <strong>DOGFIGHT</strong></div>
-        <div class="chip hide-mobile" id="chip-score">KILLS <strong>0</strong> · SCORE <strong>0</strong></div>
+        <div class="chip" id="chip-airframe">AIRFRAME <strong>STOL PROP</strong></div>
+        <div class="chip hide-mobile" id="chip-status">LOC <strong>EMERALD BAY</strong></div>
       </div>
       <div class="top-bar-group">
+        <button type="button" class="icon-btn active" id="btn-lab" title="Toggle Live Sandbox Controls [Tab]">SANDBOX LAB</button>
         <button type="button" class="icon-btn" id="btn-camera" title="Cycle Camera [V]">CAM: CHASE</button>
-        <button type="button" class="icon-btn active hide-mobile" id="btn-telemetry" title="Toggle Live Aerodynamics Forces">PHYSICS</button>
-        <button type="button" class="icon-btn" id="btn-touch-toggle" title="Toggle On-Screen Touch Flight Controls">TOUCH UI</button>
-        <button type="button" class="icon-btn" id="btn-audio" title="Toggle Synthesized Flight Audio">SFX: ON</button>
-        <button type="button" class="icon-btn" id="btn-menu" title="Open Hangar &amp; Download Menu [Esc]">MENU</button>
+        <button type="button" class="icon-btn active hide-mobile" id="btn-telemetry" title="Toggle Live Aerodynamics Readout">PHYSICS</button>
+        <button type="button" class="icon-btn" id="btn-touch-toggle" title="Toggle On-Screen Touch Flight Stick">TOUCH UI</button>
+        <button type="button" class="icon-btn" id="btn-audio" title="Toggle Flight Audio">SFX: ON</button>
+        <button type="button" class="icon-btn" id="btn-menu" title="Open Hangar &amp; Download Menu [Esc]">HANGAR</button>
       </div>
     </header>
 
     <div class="center-banner" id="center-banner" role="status" aria-live="polite"></div>
 
-    <!-- Real-Time FlightPhysicsBody Telemetry Readout -->
+    <!-- Live In-Flight Sandbox Lab Drawer -->
+    <aside class="sandbox-drawer hidden" id="sandbox-drawer" aria-label="Live Sandbox Controls">
+      <div class="drawer-header">
+        <span class="drawer-title">Sandbox Flight Lab</span>
+        <button type="button" class="seg-btn" id="drawer-close-btn" style="padding:2px 7px;">HIDE [TAB]</button>
+      </div>
+
+      <!-- Mid-Air Aircraft Switcher -->
+      <div class="drawer-group">
+        <div class="drawer-label"><span>Swap Aircraft Live</span></div>
+        <select id="live-aircraft-select" class="drawer-select" aria-label="Swap Aircraft Live">
+          <option value="BushProp">Backcountry STOL Turboprop</option>
+          <option value="VintageProp">1944 Prop Interceptor</option>
+          <option value="ModernJet">Twin-Engine Carrier Jet</option>
+          <option value="DeltaInterceptor">X-29 Canard Delta</option>
+          <option value="Sailplane">ASW-28 Touring Sailplane</option>
+        </select>
+      </div>
+
+      <!-- Instant Teleport / Approach Presets -->
+      <div class="drawer-group">
+        <div class="drawer-label"><span>Teleport / Spawn Point</span></div>
+        <div class="two-col-btns">
+          <button type="button" class="seg-btn" data-teleport="mainRunway">RWY 36 Takeoff</button>
+          <button type="button" class="seg-btn" data-teleport="carrier">Carrier Deck</button>
+          <button type="button" class="seg-btn" data-teleport="carrierApproach">Carrier Final</button>
+          <button type="button" class="seg-btn" data-teleport="mountainStrip">Mountain Strip</button>
+          <button type="button" class="seg-btn" data-teleport="highCruise">2,200m Cruise</button>
+          <button type="button" class="seg-btn" id="btn-boost-alt">+600m Boost</button>
+        </div>
+      </div>
+
+      <!-- Time of Day -->
+      <div class="drawer-group">
+        <div class="drawer-label"><span>Time of Day</span></div>
+        <div class="segmented-row" id="time-of-day-row">
+          <button type="button" class="seg-btn" data-time="dawn">Dawn</button>
+          <button type="button" class="seg-btn active" data-time="noon">Noon</button>
+          <button type="button" class="seg-btn" data-time="sunset">Sunset</button>
+          <button type="button" class="seg-btn" data-time="night">Night</button>
+        </div>
+      </div>
+
+      <!-- Aerobatic Airshow Smoke -->
+      <div class="drawer-group">
+        <div class="drawer-label"><span>Airshow Smoke [K]</span></div>
+        <div class="segmented-row cols-5" id="smoke-color-row">
+          <button type="button" class="seg-btn active" data-smoke="off">Off</button>
+          <button type="button" class="seg-btn" data-smoke="white">White</button>
+          <button type="button" class="seg-btn" data-smoke="gold">Gold</button>
+          <button type="button" class="seg-btn" data-smoke="emerald">Green</button>
+          <button type="button" class="seg-btn" data-smoke="sky">Sky</button>
+        </div>
+      </div>
+
+      <!-- Physics & Atmosphere Sliders -->
+      <div class="drawer-group">
+        <label class="drawer-label" for="slider-gravity"><span>Gravity</span><span id="val-gravity">1.00x</span></label>
+        <input type="range" id="slider-gravity" class="drawer-slider" min="0.2" max="2.0" step="0.05" value="1.0" />
+      </div>
+
+      <div class="drawer-group">
+        <label class="drawer-label" for="slider-thrust"><span>Thrust Multiplier</span><span id="val-thrust">1.00x</span></label>
+        <input type="range" id="slider-thrust" class="drawer-slider" min="0.5" max="2.5" step="0.05" value="1.0" />
+      </div>
+
+      <div class="drawer-group">
+        <label class="drawer-label" for="slider-wind"><span>Wind &amp; Gusts</span><span id="val-wind">4 m/s</span></label>
+        <input type="range" id="slider-wind" class="drawer-slider" min="0" max="28" step="1" value="4" />
+      </div>
+
+      <!-- Sandbox World Toggles -->
+      <div class="drawer-group">
+        <div class="drawer-label"><span>World Activities &amp; Assists</span></div>
+        <div class="two-col-btns">
+          <button type="button" class="seg-btn accent-active active" id="toggle-rings">Sky Rings: ON</button>
+          <button type="button" class="seg-btn accent-active active" id="toggle-thermals">Thermals: ON</button>
+          <button type="button" class="seg-btn accent-active" id="toggle-wingmen">Wingmen: 0</button>
+          <button type="button" class="seg-btn accent-active active" id="toggle-waypoints">Markers: ON</button>
+        </div>
+      </div>
+
+      <div class="two-col-btns">
+        <button type="button" class="seg-btn" id="btn-level-plane">Level Attitude [R]</button>
+        <button type="button" class="seg-btn" id="btn-reset-physics">Reset Sliders</button>
+      </div>
+    </aside>
+
+    <!-- Live FlightPhysicsBody Telemetry Card -->
     <aside class="telemetry-card" id="telemetry-card" aria-label="Live Aerodynamics Telemetry">
-      <div class="telemetry-title">FlightPhysicsBody Telemetry</div>
+      <div class="telemetry-title">FlightPhysicsBody Live Forces</div>
       <div class="telemetry-row"><span>Wing Lift</span><span id="tel-lift">0.0 kN</span></div>
       <div class="telemetry-row"><span>Total Drag</span><span id="tel-drag">0.0 kN</span></div>
       <div class="telemetry-row"><span>Engine Thrust</span><span id="tel-thrust">0.0 kN</span></div>
       <div class="telemetry-row"><span>Air Density (ρ)</span><span id="tel-rho">1.225 kg/m³</span></div>
-      <div class="telemetry-row"><span>AoA / Stall</span><span id="tel-aoa">0.0° / 22°</span></div>
+      <div class="telemetry-row"><span>Ridge Updraft</span><span id="tel-updraft">+0.0 m/s</span></div>
+      <div class="telemetry-row"><span>AoA / Stall</span><span id="tel-aoa">0.0° / 19°</span></div>
     </aside>
 
-    <!-- Mobile & Tablet Multi-Touch Flight Controls -->
+    <!-- Mobile & Tablet Multi-Touch Sandbox Controls -->
     <section class="touch-controls hidden" id="touch-controls" aria-label="Touch Flight Controls">
       <div class="touch-stick-zone" id="touch-stick-zone">
         <div class="touch-stick-knob" id="touch-stick-knob"></div>
@@ -50,69 +140,77 @@
         <div class="touch-throttle-label">THROTTLE</div>
       </div>
       <div class="touch-combat-cluster">
-        <button type="button" class="touch-btn gun-btn" id="touch-gun-btn">GUN</button>
-        <button type="button" class="touch-btn msl-btn" id="touch-msl-btn">MSL</button>
-        <button type="button" class="touch-btn" id="touch-flr-btn">FLARE</button>
-        <button type="button" class="touch-btn" id="touch-tgt-btn">TARGET</button>
+        <button type="button" class="touch-btn active" id="touch-gear-btn">GEAR</button>
+        <button type="button" class="touch-btn" id="touch-flaps-btn">FLAPS</button>
+        <button type="button" class="touch-btn" id="touch-brake-btn">BRAKE</button>
+        <button type="button" class="touch-btn" id="touch-smoke-btn">SMOKE</button>
       </div>
     </section>
 
-    <!-- Hangar Briefing & Offline Download Modal -->
+    <!-- Hangar Welcome & Offline Download Modal -->
     <section class="overlay-screen" id="hangar-overlay" aria-labelledby="hangar-title">
       <div class="hangar-modal">
         <div class="hangar-header">
           <div>
-            <div class="hangar-kicker">Quaternion Flight Physics Engine · 60 Hz Fixed Timestep</div>
-            <h1 id="hangar-title">Aerial Combat Simulator</h1>
-            <p class="hangar-subtitle">Real-time Angle-of-Attack lift &amp; post-stall recovery, exponential altitude air-density drop-off, and induced-drag energy dogfighting.</p>
+            <div class="hangar-kicker">Open-World 3D Flight Physics &amp; Aerobatics Sandbox</div>
+            <h1 id="hangar-title">Archipelago Flight Sandbox</h1>
+            <p class="hangar-subtitle">Take off and land on coastal runways, high-altitude mountain bush strips, and an offshore naval carrier. Customize gravity, wind, thermals, time of day, and aircraft live in flight.</p>
           </div>
         </div>
 
-        <div class="section-label">1. Select Airframe</div>
+        <div class="section-label">1. Choose Aircraft (Swap Anytime Mid-Flight)</div>
         <div class="aircraft-grid" id="aircraft-grid"></div>
 
         <div class="config-row">
           <div>
-            <div class="section-label">2. Mission Profile</div>
-            <div class="mode-selector">
-              <button type="button" class="mode-btn selected" id="mode-dogfight" data-mode="dogfight">
-                <div class="mode-btn-title">Squadron Dogfight Waves</div>
-                <div class="mode-btn-sub">Engage escalating AI fighter patrols over the volcanic archipelago with cannons, IR missiles, and flares.</div>
+            <div class="section-label">2. Starting Location</div>
+            <div class="spawn-grid" id="spawn-grid">
+              <button type="button" class="mode-btn selected" data-spawn="mainRunway">
+                <div class="mode-btn-title">Emerald Bay Runway 36</div>
+                <div class="mode-btn-sub">Cold rollout on the 1,800m coastal asphalt strip. Throttle up and rotate.</div>
               </button>
-              <button type="button" class="mode-btn" id="mode-sandbox" data-mode="sandbox">
-                <div class="mode-btn-title">Free Flight &amp; Physics Sandbox</div>
-                <div class="mode-btn-sub">Test high-altitude climb envelopes, stall recovery, and energy retention with live force telemetry.</div>
+              <button type="button" class="mode-btn" data-spawn="carrier">
+                <div class="mode-btn-title">CVN-78 Offshore Carrier</div>
+                <div class="mode-btn-sub">Launch off the naval flight deck and practice tailhook arrested traps.</div>
+              </button>
+              <button type="button" class="mode-btn" data-spawn="mountainStrip">
+                <div class="mode-btn-title">North Peak Bush Strip (920m)</div>
+                <div class="mode-btn-sub">High-elevation gravel plateau surrounded by strong mountain ridge thermals.</div>
+              </button>
+              <button type="button" class="mode-btn" data-spawn="highCruise">
+                <div class="mode-btn-title">Archipelago Overflight (2,200m)</div>
+                <div class="mode-btn-sub">Start airborne at cruise speed for instant aerobatics, soaring, or supersonic dives.</div>
               </button>
             </div>
           </div>
 
           <div>
-            <div class="section-label">Flight Deck Controls (Desktop &amp; Touch)</div>
+            <div class="section-label">Sandbox Flight Controls (Desktop &amp; Touch)</div>
             <div class="controls-guide">
               <div class="key-pair"><span>Pitch Up / Down</span><span><kbd>S</kbd> <kbd>W</kbd> / <kbd>↓</kbd> <kbd>↑</kbd></span></div>
               <div class="key-pair"><span>Roll Left / Right</span><span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></span></div>
-              <div class="key-pair"><span>Rudder Yaw</span><span><kbd>Q</kbd> <kbd>E</kbd></span></div>
-              <div class="key-pair"><span>Throttle / Afterburner</span><span><kbd>Shift</kbd> <kbd>Ctrl</kbd></span></div>
-              <div class="key-pair"><span>Fire Cannons</span><span><kbd>Space</kbd> / <kbd>Click</kbd></span></div>
-              <div class="key-pair"><span>Launch IR Missile</span><span><kbd>X</kbd> / <kbd>Right-Click</kbd></span></div>
-              <div class="key-pair"><span>Deploy Flares</span><span><kbd>C</kbd></span></div>
-              <div class="key-pair"><span>Target / Camera / Mouse</span><span><kbd>T</kbd> / <kbd>V</kbd> / <kbd>M</kbd></span></div>
+              <div class="key-pair"><span>Rudder / Nosewheel</span><span><kbd>Q</kbd> <kbd>E</kbd></span></div>
+              <div class="key-pair"><span>Throttle Up / Down</span><span><kbd>Shift</kbd> <kbd>Ctrl</kbd></span></div>
+              <div class="key-pair"><span>Landing Gear / Flaps</span><span><kbd>G</kbd> / <kbd>F</kbd></span></div>
+              <div class="key-pair"><span>Wheel &amp; Air Brakes</span><span><kbd>B</kbd> or <kbd>Space</kbd></span></div>
+              <div class="key-pair"><span>Airshow Smoke / Recover</span><span><kbd>K</kbd> / <kbd>R</kbd></span></div>
+              <div class="key-pair"><span>Sandbox Lab / Cam / Mouse</span><span><kbd>Tab</kbd> / <kbd>V</kbd> / <kbd>M</kbd></span></div>
             </div>
           </div>
         </div>
 
         <div class="action-footer">
           <div class="secondary-actions">
-            <a class="secondary-btn" id="download-offline-btn" href="./AerialCombatSim-Offline.html" download="AerialCombatSim-Offline.html">
+            <a class="secondary-btn" id="download-offline-btn" href="./AerialCombatSim-Offline.html" download="ArchipelagoFlightSandbox-Offline.html">
               ↓ Download Offline Game (.html)
             </a>
             <a class="secondary-btn" id="github-releases-link" href="https://github.com/Scofather/aerial-combat-sim/releases/latest" target="_blank" rel="noopener">
-              GitHub Releases &amp; C# Binaries
+              GitHub Repo &amp; Releases
             </a>
           </div>
           <div class="secondary-actions">
-            <button type="button" class="secondary-btn" id="restart-btn" style="display:none;">New Sortie</button>
-            <button type="button" class="primary-launch-btn" id="launch-btn">Launch Sortie</button>
+            <button type="button" class="secondary-btn" id="restart-btn" style="display:none;">Respawn at Start</button>
+            <button type="button" class="primary-launch-btn" id="launch-btn">Take Flight</button>
           </div>
         </div>
       </div>

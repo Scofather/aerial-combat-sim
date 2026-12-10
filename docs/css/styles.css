@@ -1,7 +1,7 @@
 :root {
   --bg-deep: #0a0f14;
-  --panel-bg: rgba(13, 20, 27, 0.86);
-  --panel-elevated: rgba(20, 30, 40, 0.92);
+  --panel-bg: rgba(13, 20, 28, 0.86);
+  --panel-elevated: rgba(20, 30, 41, 0.94);
   --line-subtle: rgba(148, 179, 196, 0.18);
   --line-strong: rgba(148, 179, 196, 0.36);
   --text-primary: #eaf2f6;
@@ -63,30 +63,31 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  z-index: 20;
+  z-index: 25;
   pointer-events: none;
 }
 
 .top-bar-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   pointer-events: auto;
+  flex-wrap: wrap;
 }
 
 .chip {
   background: var(--panel-bg);
   backdrop-filter: blur(10px);
   border: 1px solid var(--line-subtle);
-  padding: 6px 12px;
+  padding: 6px 11px;
   border-radius: 4px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
   letter-spacing: 0.04em;
   color: var(--text-secondary);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .chip strong {
@@ -100,9 +101,9 @@ html, body {
   border: 1px solid var(--line-subtle);
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
   letter-spacing: 0.05em;
-  padding: 6px 11px;
+  padding: 6px 10px;
   border-radius: 4px;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
@@ -122,7 +123,143 @@ html, body {
   color: var(--hud-green);
 }
 
-/* Physics Telemetry Drawer (Sandbox / Live Readout) */
+/* Live In-Flight Sandbox Lab Drawer */
+.sandbox-drawer {
+  position: absolute;
+  top: 56px;
+  right: 16px;
+  width: 274px;
+  max-height: calc(100vh - 74px);
+  overflow-y: auto;
+  background: var(--panel-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 12px 13px;
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.sandbox-drawer.hidden {
+  display: none;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line-subtle);
+  padding-bottom: 6px;
+}
+
+.drawer-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--hud-green);
+}
+
+.drawer-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.drawer-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  display: flex;
+  justify-content: space-between;
+}
+
+.drawer-label span:last-child {
+  color: var(--text-primary);
+}
+
+.drawer-select {
+  width: 100%;
+  background: rgba(8, 13, 18, 0.85);
+  color: var(--text-primary);
+  border: 1px solid var(--line-subtle);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.drawer-select:focus {
+  outline: none;
+  border-color: var(--accent-steel);
+}
+
+.segmented-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.segmented-row.cols-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.segmented-row.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+. segmented-row.cols-2,
+.two-col-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.seg-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line-subtle);
+  color: var(--text-secondary);
+  border-radius: 4px;
+  padding: 5px 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+  text-align: center;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.seg-btn:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+}
+
+.seg-btn.active {
+  background: rgba(59, 242, 140, 0.14);
+  border-color: var(--hud-green);
+  color: var(--hud-green);
+}
+
+.seg-btn.accent-active.active {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: var(--accent-steel);
+  color: var(--accent-steel);
+}
+
+.drawer-slider {
+  width: 100%;
+  accent-color: var(--hud-green);
+  cursor: pointer;
+  height: 4px;
+}
+
+/* Physics Telemetry Card */
 .telemetry-card {
   position: absolute;
   bottom: 16px;
@@ -137,9 +274,8 @@ html, body {
   line-height: 1.55;
   color: var(--text-secondary);
   z-index: 15;
-  min-width: 220px;
+  min-width: 224px;
   pointer-events: none;
-  transition: opacity 0.2s ease;
 }
 
 .telemetry-card.hidden {
@@ -167,7 +303,7 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Briefing / Hangar Overlay */
+/* Hangar / Briefing Overlay */
 .overlay-screen {
   position: absolute;
   inset: 0;
@@ -175,8 +311,8 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  background: radial-gradient(circle at 50% 35%, rgba(12, 22, 32, 0.58), rgba(7, 11, 16, 0.88));
+  padding: 18px;
+  background: radial-gradient(circle at 50% 35%, rgba(12, 22, 32, 0.56), rgba(7, 11, 16, 0.88));
   backdrop-filter: blur(6px);
   overflow-y: auto;
 }
@@ -187,11 +323,11 @@ html, body {
 
 .hangar-modal {
   width: 100%;
-  max-width: 860px;
-  background: linear-gradient(180deg, rgba(16, 25, 34, 0.95) 0%, rgba(11, 17, 24, 0.97) 100%);
+  max-width: 960px;
+  background: linear-gradient(180deg, rgba(16, 25, 34, 0.96) 0%, rgba(11, 17, 24, 0.98) 100%);
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  padding: 28px 32px;
+  padding: 24px 28px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
 }
 
@@ -201,9 +337,9 @@ html, body {
   justify-content: space-between;
   align-items: flex-end;
   gap: 12px;
-  padding-bottom: 18px;
+  padding-bottom: 14px;
   border-bottom: 1px solid var(--line-subtle);
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 
 .hangar-kicker {
@@ -212,11 +348,11 @@ html, body {
   text-transform: uppercase;
   letter-spacing: 0.16em;
   color: var(--hud-green);
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .hangar-header h1 {
-  font-size: clamp(22px, 3.2vw, 30px);
+  font-size: clamp(22px, 3vw, 28px);
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -230,81 +366,81 @@ html, body {
 
 .section-label {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--text-muted);
-  margin-bottom: 10px;
+  margin-bottom: 9px;
 }
 
-/* Aircraft Cards */
+/* 5-Aircraft Responsive Grid */
 .aircraft-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 22px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
 }
 
 .aircraft-card {
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid var(--line-subtle);
   border-radius: 6px;
-  padding: 14px;
+  padding: 11px 12px;
   cursor: pointer;
   text-align: left;
   color: inherit;
-  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+  transition: background 0.16s ease, border-color 0.16s ease;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
 .aircraft-card:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.055);
   border-color: var(--line-strong);
 }
 
 .aircraft-card.selected {
-  background: rgba(59, 242, 140, 0.07);
+  background: rgba(59, 242, 140, 0.08);
   border-color: var(--hud-green);
 }
 
 .aircraft-era {
   font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--hud-amber);
 }
 
 .aircraft-name {
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-primary);
-  margin: 3px 0 6px;
+  margin: 3px 0 5px;
 }
 
 .aircraft-desc {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 11.5px;
+  line-height: 1.42;
   color: var(--text-secondary);
 }
 
 .spec-bars {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--text-secondary);
 }
 
 .spec-bar-row {
   display: grid;
-  grid-template-columns: 58px 1fr 44px;
+  grid-template-columns: 44px 1fr 38px;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .bar-track {
@@ -320,17 +456,17 @@ html, body {
   border-radius: 2px;
 }
 
-/* Mode & Controls Row */
+/* Spawn Location & Controls Row */
 .config-row {
   display: grid;
-  grid-template-columns: 1fr 1.25fr;
-  gap: 18px;
-  margin-bottom: 24px;
+  grid-template-columns: 1.05fr 1.2fr;
+  gap: 16px;
+  margin-bottom: 20px;
 }
 
-.mode-selector {
-  display: flex;
-  flex-direction: column;
+.spawn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
 
@@ -338,7 +474,7 @@ html, body {
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid var(--line-subtle);
   border-radius: 6px;
-  padding: 10px 13px;
+  padding: 9px 11px;
   text-align: left;
   color: var(--text-primary);
   cursor: pointer;
@@ -346,35 +482,36 @@ html, body {
 }
 
 .mode-btn:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.055);
 }
 
 .mode-btn.selected {
   border-color: var(--accent-steel);
-  background: rgba(56, 189, 248, 0.08);
+  background: rgba(56, 189, 248, 0.09);
 }
 
 .mode-btn-title {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   margin-bottom: 2px;
 }
 
 .mode-btn-sub {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-secondary);
+  line-height: 1.35;
 }
 
 .controls-guide {
   background: rgba(0, 0, 0, 0.26);
   border: 1px solid var(--line-subtle);
   border-radius: 6px;
-  padding: 12px 14px;
-  font-size: 12px;
+  padding: 11px 13px;
+  font-size: 11.5px;
   color: var(--text-secondary);
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 7px 14px;
+  gap: 6px 14px;
   align-content: center;
 }
 
@@ -387,7 +524,7 @@ html, body {
 
 kbd {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 10px;
   color: var(--text-primary);
   background: rgba(255, 255, 255, 0.09);
   border: 1px solid var(--line-subtle);
@@ -402,7 +539,7 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 16px;
+  padding-top: 14px;
   border-top: 1px solid var(--line-subtle);
 }
 
@@ -411,7 +548,7 @@ kbd {
   color: #06140c;
   border: none;
   border-radius: 5px;
-  padding: 12px 26px;
+  padding: 11px 24px;
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 700;
@@ -440,9 +577,9 @@ kbd {
   color: var(--text-primary);
   border: 1px solid var(--line-strong);
   border-radius: 5px;
-  padding: 10px 15px;
+  padding: 9px 14px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11.5px;
   letter-spacing: 0.04em;
   text-decoration: none;
   cursor: pointer;
@@ -462,7 +599,7 @@ kbd {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 25;
+  z-index: 22;
 }
 
 .touch-controls.hidden {
@@ -471,10 +608,10 @@ kbd {
 
 .touch-stick-zone {
   position: absolute;
-  left: 22px;
-  bottom: 24px;
-  width: 146px;
-  height: 146px;
+  left: 20px;
+  bottom: 22px;
+  width: 144px;
+  height: 144px;
   border-radius: 50%;
   background: rgba(12, 20, 28, 0.45);
   border: 1.5px solid rgba(59, 242, 140, 0.32);
@@ -485,8 +622,8 @@ kbd {
 }
 
 .touch-stick-knob {
-  width: 52px;
-  height: 52px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   background: rgba(59, 242, 140, 0.25);
   border: 1.5px solid var(--hud-green);
@@ -496,8 +633,8 @@ kbd {
 
 .touch-throttle-zone {
   position: absolute;
-  left: 186px;
-  bottom: 28px;
+  left: 180px;
+  bottom: 26px;
   width: 38px;
   height: 136px;
   border-radius: 6px;
@@ -512,7 +649,7 @@ kbd {
   bottom: 0;
   left: 0;
   right: 0;
-  height: 75%;
+  height: 0%;
   background: linear-gradient(180deg, var(--hud-amber), rgba(59, 242, 140, 0.45));
   pointer-events: none;
 }
@@ -534,12 +671,12 @@ kbd {
 
 .touch-combat-cluster {
   position: absolute;
-  right: 22px;
-  bottom: 24px;
+  right: 20px;
+  bottom: 22px;
   display: grid;
-  grid-template-columns: repeat(2, 72px);
-  grid-template-rows: repeat(2, 62px);
-  gap: 10px;
+  grid-template-columns: repeat(2, 70px);
+  grid-template-rows: repeat(2, 58px);
+  gap: 8px;
   pointer-events: auto;
 }
 
@@ -549,25 +686,18 @@ kbd {
   border: 1.5px solid var(--line-strong);
   color: var(--text-primary);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.05em;
   cursor: pointer;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
 }
 
-.touch-btn.gun-btn {
+.touch-btn.active {
   border-color: var(--hud-green);
   color: var(--hud-green);
-}
-
-.touch-btn.msl-btn {
-  border-color: var(--hud-amber);
-  color: var(--hud-amber);
 }
 
 .touch-btn:active,
@@ -579,45 +709,56 @@ kbd {
 /* Status Banner Toast */
 .center-banner {
   position: absolute;
-  top: 74px;
+  top: 94px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(10, 16, 22, 0.82);
+  background: rgba(10, 16, 22, 0.84);
   border: 1px solid var(--line-strong);
-  padding: 7px 18px;
+  padding: 7px 16px;
   border-radius: 4px;
   font-family: var(--font-mono);
   font-size: 12px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--hud-green);
   z-index: 22;
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.25s ease;
+  white-space: nowrap;
 }
 
 .center-banner.visible {
   opacity: 1;
 }
 
-@media (max-width: 780px) {
-  .hangar-modal {
-    padding: 18px;
-  }
+@media (max-width: 920px) {
   .aircraft-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .config-row {
     grid-template-columns: 1fr;
   }
+}
+
+@media (max-width: 640px) {
+  .hangar-modal {
+    padding: 16px;
+  }
+  .aircraft-grid {
+    grid-template-columns: 1fr;
+  }
+  .spawn-grid,
   .controls-guide {
     grid-template-columns: 1fr;
   }
-  .telemetry-card {
-    display: none;
-  }
+  .telemetry-card,
   .chip.hide-mobile {
     display: none;
+  }
+  .sandbox-drawer {
+    width: calc(100vw - 24px);
+    right: 12px;
+    max-height: 62vh;
   }
 }
