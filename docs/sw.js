@@ -1,6 +1,6 @@
 // Offline app shell for the installed phone app. Cache-first; bump CACHE on every release so
 // phones pick up new code, and old caches are deleted when the new worker activates.
-const CACHE = 'flight-sandbox-v1';
+const CACHE = 'flight-sandbox-v2';
 const SHELL = [
   './',
   './index.html',
