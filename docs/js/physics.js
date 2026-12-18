@@ -291,6 +291,19 @@ export function sampleTerrainHeight(x, z) {
     }
   }
 
+  // 3. Keep open sea around the carrier and along its final-approach lane: without this, the
+  //    neighbouring island's slope rises through the flight deck (the deck read as terrain and the
+  //    arresting wires could never catch).
+  const cv = SANDBOX_LOCATIONS.carrier;
+  const cdx = (x - cv.x) / 190;
+  const cdz = (z - cv.z) / (z < cv.z ? 1100 : 420);
+  const cd = Math.hypot(cdx, cdz);
+  if (cd < 2 && h > -24) {
+    const t = cd <= 1 ? 1 : 1 - (cd - 1);
+    const carve = t * t * (3 - 2 * t);
+    h = h * (1 - carve) + -24 * carve;
+  }
+
   return h;
 }
 
@@ -366,6 +379,7 @@ export class FlightPhysicsBody {
     this.flaps01 = 0.0;     // 0 = clean, 0.5 = takeoff, 1.0 = landing flaps
     this.brakes01 = 0.0;    // airbrake in flight + wheel brake on ground
     this.onGround = false;
+    this.airTime = 0;       // seconds since the wheels last touched anything
     this.surfaceType = 'air';
 
     this.telemetry = {
@@ -610,8 +624,10 @@ export class FlightPhysicsBody {
       this.velocity.z = horizontalFwd.z * newGroundSpeed;
 
       // Fire touchdown event when transitioning from airborne -> wheels on ground
-      if (!prevOnGround && impactRate > 0.35 && eventCallbacks && eventCallbacks.onTouchdown) {
+      // (a feather-light touchdown after real flight counts too, not just a firm thump)
+      if (!prevOnGround && (impactRate > 0.35 || this.airTime > 1.0) && eventCallbacks && eventCallbacks.onTouchdown) {
         eventCallbacks.onTouchdown({
+          airTime: this.airTime,
           verticalSpeed: prevVerticalSpeed,
           surfaceType: surf.type,
           arrested: arrestDecel > 0,
@@ -619,8 +635,10 @@ export class FlightPhysicsBody {
           speedKnots: newGroundSpeed * 1.94384
         });
       }
+      this.airTime = 0;
     } else {
       this.onGround = false;
+      this.airTime += fixedDt;
       this.surfaceType = 'air';
     }
 

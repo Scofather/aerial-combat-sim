@@ -57,7 +57,10 @@ prints its output, then `ok> <command>`. The first line is `ready> <url>`.
 Keys the game reads (from `bindInputs` in `docs/js/game.js`): `KeyW`/`KeyS` pitch, `KeyA`/`KeyD`
 roll, `KeyQ`/`KeyE` rudder, `ShiftLeft`/`ControlLeft` throttle, `KeyG` gear, `KeyF` flaps,
 `KeyB`/`Space` brakes, `KeyK` smoke, `KeyR` level wings, `Tab` Sandbox Lab, `KeyV` camera,
-`KeyH` HUD, `Escape` pause and hangar.
+`KeyH` HUD, `KeyT` timed ring run start, `Escape` pause and hangar.
+
+Landing scores and ring-run times are in `docs/js/scoring.js` (unit tests: `node --test tests/*.test.mjs`);
+records persist in `localStorage` (`game.records.data`; `eval localStorage.clear()` resets them).
 
 For step-by-step work, run it in tmux and poll for the `ok>` marker:
 
