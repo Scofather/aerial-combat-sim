@@ -402,6 +402,7 @@ export class FlightPhysicsBody {
     this.brakes01 = 0.0;    // airbrake in flight + wheel brake on ground
     this.onGround = false;
     this.airTime = 0;       // seconds since the wheels last touched anything
+    this.trimAoaRad = null; // hands-off pitch trim (see stepSandbox)
     this.surfaceType = 'air';
 
     this.telemetry = {
@@ -464,13 +465,23 @@ export class FlightPhysicsBody {
       targetOrientation = Quat.multiply(targetOrientation, dqYaw);
     }
 
-    // Gentle aerodynamic weathervane stability in flight when stick is neutral
+    // Gentle aerodynamic pitch stability with the stick neutral: hold the angle of attack the pilot
+    // released the stick at (capped to a gentle cruise value), so hands-off flight neither pitches
+    // up into a climb nor tucks under. placeOnFinal() presets trimAoaRad for a trimmed approach.
     if (!this.onGround && airspeed > 22 && Math.abs(pitchInput) < 0.07) {
       const airDir = Vec3.scale(relAirVel, 1 / airspeed);
+      const fwd = Quat.transformVec3({ x: 0, y: 0, z: 1 }, targetOrientation);
       const up = Quat.transformVec3({ x: 0, y: 1, z: 0 }, targetOrientation);
-      const upDot = Vec3.dot(airDir, up);
-      const trimPitch = Quat.fromAxisAngle({ x: 1, y: 0, z: 0 }, upDot * 0.22 * fixedDt);
+      const aoa = Math.atan2(-Vec3.dot(airDir, up), Vec3.dot(airDir, fwd));
+      if (this.trimAoaRad === null) {
+        const maxTrim = Math.min(6 * Math.PI / 180, this.spec.stallAngleRad * 0.6);
+        this.trimAoaRad = Math.max(-Math.PI / 180, Math.min(maxTrim, aoa));
+      }
+      // A positive rotation about the body x axis lowers the nose.
+      const trimPitch = Quat.fromAxisAngle({ x: 1, y: 0, z: 0 }, (aoa - this.trimAoaRad) * 0.7 * fixedDt);
       targetOrientation = Quat.multiply(targetOrientation, trimPitch);
+    } else {
+      this.trimAoaRad = null;
     }
 
     const prevOnGround = this.onGround;

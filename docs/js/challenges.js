@@ -25,8 +25,8 @@ export const CHALLENGES = [
   },
   {
     id: 'deadStick', title: 'Dead Stick', aircraft: 'BushProp', kind: 'landing',
-    brief: 'Engine out, 7 km from RWY 36 at 750 m. Glide it in.',
-    approach: 'rwy36', distance: 7000, heightAboveField: 750, engineOut: true,
+    brief: 'Engine out, 7 km from RWY 36 at 600 m. Glide it in.',
+    approach: 'rwy36', distance: 7000, heightAboveField: 600, engineOut: true,
     stripId: 'mainRunway', stars: [30, 55, 75]
   },
   {

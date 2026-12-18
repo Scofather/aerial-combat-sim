@@ -20,6 +20,7 @@ const moduleOrder = [
   'js/scoring.js',
   'js/approach.js',
   'js/input.js',
+  'js/challenges.js',
   'js/game.js'
 ];
 

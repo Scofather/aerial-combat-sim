@@ -941,3 +941,14 @@ kbd {
     max-height: 62vh;
   }
 }
+
+#gamepad-status {
+  margin-left: 12px;
+  text-align: right;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
