@@ -2,10 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1118" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <title>Archipelago Flight Sandbox — 3D Flight Physics &amp; Aerobatics Simulator</title>
   <meta name="description" content="Open-world 3D flight physics sandbox: take off and land on runways, bush strips, and an offshore aircraft carrier, soar mountain thermals, customize gravity and weather live, and fly aerobatic sky rings." />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><polygon points='16,2 28,28 16,22 4,28' fill='%233bf28c'/></svg>" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="alternate icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><polygon points='16,2 28,28 16,22 4,28' fill='%233bf28c'/></svg>" />
   <style>
 :root {
   --bg-deep: #0a0f14;
@@ -39,13 +46,32 @@ html, body {
   background-color: var(--bg-deep);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Flying surfaces take raw touches; menus (hangar, Lab) keep vertical scrolling. */
+#gl-canvas,
+.touch-controls,
+.top-bar {
   touch-action: none;
+}
+
+.overlay-screen,
+.sandbox-drawer {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+button {
+  touch-action: manipulation;
 }
 
 #viewport-container {
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -688,80 +714,6 @@ kbd {
   display: none;
 }
 
-.touch-stick-zone {
-  position: absolute;
-  left: 20px;
-  bottom: 22px;
-  width: 144px;
-  height: 144px;
-  border-radius: 50%;
-  background: rgba(12, 20, 28, 0.45);
-  border: 1.5px solid rgba(59, 242, 140, 0.32);
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.touch-stick-knob {
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background: rgba(59, 242, 140, 0.25);
-  border: 1.5px solid var(--hud-green);
-  transform: translate(0px, 0px);
-  pointer-events: none;
-}
-
-.touch-throttle-zone {
-  position: absolute;
-  left: 180px;
-  bottom: 26px;
-  width: 38px;
-  height: 136px;
-  border-radius: 6px;
-  background: rgba(12, 20, 28, 0.52);
-  border: 1px solid var(--line-strong);
-  pointer-events: auto;
-  overflow: hidden;
-}
-
-.touch-throttle-fill {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 0%;
-  background: linear-gradient(180deg, var(--hud-amber), rgba(59, 242, 140, 0.45));
-  pointer-events: none;
-}
-
-.touch-throttle-label {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  letter-spacing: 0.12em;
-  color: var(--text-primary);
-  pointer-events: none;
-}
-
-.touch-combat-cluster {
-  position: absolute;
-  right: 20px;
-  bottom: 22px;
-  display: grid;
-  grid-template-columns: repeat(2, 70px);
-  grid-template-rows: repeat(2, 58px);
-  gap: 8px;
-  pointer-events: auto;
-}
-
 .touch-btn {
   border-radius: 8px;
   background: rgba(14, 22, 31, 0.72);
@@ -967,6 +919,509 @@ kbd {
   margin-top: 8px;
 }
 
+/* ===== Touch flight controls (phones & tablets) ======================================== */
+.touch-controls {
+  --tc-pad: max(12px, env(safe-area-inset-bottom));
+  --tc-side: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+/* Stick: lives in one half of the screen and appears under the thumb */
+.tc-stick-area {
+  position: absolute;
+  top: 56px;
+  bottom: 0;
+  right: 0;
+  width: 46%;
+  pointer-events: auto;
+}
+
+.touch-controls.stick-left .tc-stick-area {
+  right: auto;
+  left: 0;
+}
+
+.tc-stick-base {
+  position: absolute;
+  left: calc(100% - var(--tc-side) - 66px);
+  top: calc(100% - var(--tc-pad) - 66px);
+  width: 132px;
+  height: 132px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0.55;
+  transition: opacity 0.18s ease, left 0.22s ease, top 0.22s ease;
+}
+
+.touch-controls.stick-left .tc-stick-base {
+  left: calc(var(--tc-side) + 66px);
+}
+
+.tc-stick-base.live {
+  opacity: 1;
+  transition: opacity 0.1s ease;
+}
+
+.tc-stick-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(59, 242, 140, 0.08) 0%, rgba(10, 16, 22, 0.42) 70%);
+  border: 1.5px solid rgba(59, 242, 140, 0.4);
+  box-shadow: inset 0 0 18px rgba(59, 242, 140, 0.12);
+}
+
+.tc-stick-ring::before,
+.tc-stick-ring::after {
+  content: '';
+  position: absolute;
+  background: rgba(59, 242, 140, 0.22);
+}
+
+.tc-stick-ring::before { left: 50%; top: 14px; bottom: 14px; width: 1px; }
+.tc-stick-ring::after { top: 50%; left: 14px; right: 14px; height: 1px; }
+
+.tc-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(120, 255, 180, 0.55), rgba(59, 242, 140, 0.18) 70%);
+  border: 2px solid var(--hud-green);
+  box-shadow: 0 0 16px rgba(59, 242, 140, 0.35);
+}
+
+.tc-stick-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -18px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+  color: rgba(234, 242, 246, 0.6);
+}
+
+.tc-stick-base.live .tc-stick-hint { opacity: 0; }
+
+/* Throttle + switches under the other thumb */
+.tc-panel {
+  position: absolute;
+  left: var(--tc-side);
+  bottom: var(--tc-pad);
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.touch-controls.stick-left .tc-panel {
+  left: auto;
+  right: var(--tc-side);
+  flex-direction: row-reverse;
+}
+
+.tc-throttle {
+  position: relative;
+  width: 64px;
+  height: clamp(150px, 50vh, 250px);
+  border-radius: 16px;
+  background: rgba(10, 16, 22, 0.58);
+  border: 1.5px solid var(--line-strong);
+  overflow: hidden;
+  pointer-events: auto;
+  backdrop-filter: blur(6px);
+}
+
+.tc-throttle.pressed {
+  border-color: var(--hud-green);
+}
+
+.touch-throttle-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: linear-gradient(0deg, rgba(59, 242, 140, 0.55) 0%, rgba(59, 242, 140, 0.35) 70%, rgba(245, 166, 35, 0.75) 100%);
+  pointer-events: none;
+}
+
+.tc-throttle-ticks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  pointer-events: none;
+}
+
+.tc-throttle-ticks i {
+  display: block;
+  height: 1px;
+  margin: 0 10px;
+  background: rgba(234, 242, 246, 0.28);
+}
+
+.tc-throttle-label,
+.tc-throttle-value {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.tc-throttle-label {
+  top: 8px;
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  color: var(--text-secondary);
+}
+
+.tc-throttle-value {
+  bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 62px);
+  grid-auto-rows: 52px;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.touch-btn {
+  border-radius: 12px;
+  background: rgba(12, 19, 27, 0.66);
+  border: 1.5px solid var(--line-strong);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.touch-btn.tc-small {
+  height: 40px;
+  align-self: end;
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.touch-btn.tc-retry {
+  color: var(--hud-amber);
+  border-color: rgba(245, 166, 35, 0.55);
+}
+
+.touch-btn.hidden {
+  visibility: hidden;
+}
+
+.touch-btn.active {
+  border-color: var(--hud-green);
+  color: var(--hud-green);
+  box-shadow: inset 0 0 12px rgba(59, 242, 140, 0.12);
+}
+
+.touch-btn:active,
+.touch-btn.pressed {
+  background: rgba(59, 242, 140, 0.26);
+  transform: scale(0.94);
+}
+
+/* Score card: tappable Retry / Go again */
+.sc-action {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 9px;
+  border: none;
+  border-radius: 6px;
+  background: var(--hud-green);
+  color: #06140c;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sc-action:active {
+  filter: brightness(0.9);
+}
+
+/* Touch-only settings and guide */
+.touch-settings,
+.touch-guide {
+  display: none;
+}
+
+body.touch .touch-settings {
+  display: block;
+  margin-top: 10px;
+}
+
+body.touch .touch-guide {
+  display: grid;
+}
+
+body.touch .controls-guide {
+  display: none;
+}
+
+.touch-guide {
+  grid-template-columns: 1fr;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.touch-guide b {
+  color: var(--hud-green);
+  font-weight: 600;
+}
+
+/* Rotate-to-landscape screen (phones, while flying) */
+.rotate-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 11, 16, 0.92);
+  backdrop-filter: blur(8px);
+}
+
+body.portrait-hold .rotate-overlay {
+  display: flex;
+}
+
+.rotate-card {
+  text-align: center;
+  padding: 24px;
+}
+
+.rotate-icon {
+  width: 84px;
+  height: 84px;
+  color: var(--hud-green);
+  animation: rotate-hint 2.4s ease-in-out infinite;
+}
+
+@keyframes rotate-hint {
+  0%, 25% { transform: rotate(0deg); }
+  55%, 85% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.rotate-title {
+  margin-top: 14px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.rotate-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* ===== Phone layout ===================================================================== */
+body.phone .top-bar {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  gap: 6px;
+}
+
+body.phone .top-bar-group {
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+body.phone .chip {
+  padding: 5px 8px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+body.phone .icon-btn {
+  min-height: 38px;
+  min-width: 44px;
+  padding: 0 10px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+body.phone #chip-status,
+body.phone #btn-telemetry,
+body.phone #btn-touch-toggle,
+body.phone .telemetry-card {
+  display: none;
+}
+
+body.phone .center-banner {
+  top: 84px;
+  max-width: min(64vw, 540px);
+  white-space: normal;
+  text-align: center;
+  font-size: 10.5px;
+  line-height: 1.4;
+  padding: 5px 12px;
+}
+
+body.phone .run-timer {
+  top: 66px;
+}
+
+body.phone .score-card {
+  top: 52px;
+  width: min(330px, 42vw);
+  max-height: calc(100dvh - 64px);
+  overflow: hidden;
+  padding: 9px 11px 9px;
+  font-size: 11px;
+}
+
+body.phone .score-card .sc-value { font-size: 20px; }
+body.phone .score-card .sc-headline { margin: 2px 0 5px; }
+body.phone .score-card td { padding: 1px 0; }
+
+/* Lab as a full-height sheet; flight holds while it is open */
+body.phone .sandbox-drawer {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(400px, 64vw);
+  max-height: none;
+  height: 100dvh;
+  border-radius: 0;
+  border-width: 0 0 0 1px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  padding-right: max(14px, env(safe-area-inset-right));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 30;
+  box-shadow: -18px 0 40px rgba(0, 0, 0, 0.5);
+}
+
+body.phone .drawer-header {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  background: var(--panel-elevated);
+  margin: -10px -14px 10px;
+  padding: 10px 14px;
+}
+
+body.phone #drawer-close-btn {
+  min-height: 38px;
+  padding: 0 14px !important;
+}
+
+body.phone .seg-btn {
+  min-height: 38px;
+}
+
+body.phone .challenge-row .seg-btn {
+  min-height: 34px;
+}
+
+/* Hangar: compact, with Take Flight always in reach */
+body.phone .overlay-screen {
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+  align-items: flex-start;
+}
+
+body.phone .hangar-modal {
+  padding: 14px 16px 0;
+  border-radius: 10px 10px 0 0;
+}
+
+body.phone .hangar-header {
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+body.phone .hangar-subtitle,
+body.phone .aircraft-desc,
+body.phone .mode-btn-sub {
+  display: none;
+}
+
+body.phone #hangar-title {
+  font-size: 20px;
+}
+
+body.phone .aircraft-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+body.phone .aircraft-card {
+  padding: 10px;
+  gap: 8px;
+}
+
+body.phone .spawn-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+body.phone .mode-btn {
+  padding: 10px;
+  min-height: 48px;
+}
+
+body.phone .config-row {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+body.phone .action-footer {
+  position: sticky;
+  bottom: 0;
+  margin: 12px -16px 0;
+  padding: 10px 16px max(10px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(11, 17, 24, 0.9), rgba(11, 17, 24, 0.99) 30%);
+  border-top: 1px solid var(--line-subtle);
+  flex-wrap: nowrap;
+}
+
+body.phone #github-releases-link,
+body.phone #download-offline-btn {
+  display: none;
+}
+
+body.phone .primary-launch-btn {
+  min-height: 48px;
+  padding: 0 30px;
+  font-size: 15px;
+}
+
+.phone-only { display: none; }
+body.phone .phone-only { display: inline; color: var(--hud-amber); }
+
+/* On a phone the score card and a banner would stack in the same strip: the card wins. */
+body.phone:has(#score-card:not(.hidden)) .center-banner { visibility: hidden; }
+
 </style>
 </head>
 <body>
@@ -997,7 +1452,7 @@ kbd {
     <!-- Live In-Flight Sandbox Lab Drawer -->
     <aside class="sandbox-drawer hidden" id="sandbox-drawer" aria-label="Live Sandbox Controls">
       <div class="drawer-header">
-        <span class="drawer-title">Sandbox Flight Lab</span>
+        <span class="drawer-title">Sandbox Flight Lab<span class="phone-only"> · paused</span></span>
         <button type="button" class="seg-btn" id="drawer-close-btn" style="padding:2px 7px;">HIDE [TAB]</button>
       </div>
 
@@ -1097,6 +1552,15 @@ kbd {
           <button type="button" class="seg-btn active" data-stick="default">Default</button>
           <button type="button" class="seg-btn" data-stick="smooth">Smooth</button>
         </div>
+        <div class="touch-settings" id="touch-settings">
+          <div class="drawer-label"><span>Touch</span></div>
+          <div class="two-col-btns">
+            <button type="button" class="seg-btn accent-active" id="toggle-tilt" title="Steer by tilting the phone; hold it the way you like and tap Level to set straight-and-level">Tilt to Fly: OFF</button>
+            <button type="button" class="seg-btn" id="btn-tilt-level" title="Make the way you are holding the phone now straight-and-level">Level Tilt Here</button>
+            <button type="button" class="seg-btn accent-active" id="toggle-stick-side" title="Which thumb flies the stick">Stick: Right Thumb</button>
+            <button type="button" class="seg-btn accent-active active" id="toggle-haptics" title="Vibrate on buttons, gates, touchdowns and stalls">Haptics: ON</button>
+          </div>
+        </div>
         <details class="pad-map">
           <summary>Gamepad buttons</summary>
           <table>
@@ -1131,20 +1595,45 @@ kbd {
       <div class="telemetry-row"><span>AoA / Stall</span><span id="tel-aoa">0.0° / 19°</span></div>
     </aside>
 
-    <!-- Mobile & Tablet Multi-Touch Sandbox Controls -->
+    <!-- Phone & Tablet Touch Flight Controls -->
     <section class="touch-controls hidden" id="touch-controls" aria-label="Touch Flight Controls">
-      <div class="touch-stick-zone" id="touch-stick-zone">
-        <div class="touch-stick-knob" id="touch-stick-knob"></div>
+      <!-- Flight stick: appears under your thumb anywhere in this half of the screen -->
+      <div class="tc-stick-area" id="tc-stick-area">
+        <div class="tc-stick-base" id="tc-stick-base">
+          <div class="tc-stick-ring"></div>
+          <div class="tc-stick-knob" id="tc-stick-knob"></div>
+          <div class="tc-stick-hint">FLY</div>
+        </div>
       </div>
-      <div class="touch-throttle-zone" id="touch-throttle-zone">
-        <div class="touch-throttle-fill" id="touch-throttle-fill"></div>
-        <div class="touch-throttle-label">THROTTLE</div>
+      <!-- Throttle and switches under the other thumb -->
+      <div class="tc-panel">
+        <div class="tc-throttle" id="tc-throttle" aria-label="Throttle: drag up or down">
+          <div class="touch-throttle-fill" id="touch-throttle-fill"></div>
+          <div class="tc-throttle-ticks"><i></i><i></i><i></i></div>
+          <div class="tc-throttle-label">THR</div>
+          <div class="tc-throttle-value" id="tc-throttle-value">0%</div>
+        </div>
+        <div class="tc-buttons">
+          <button type="button" class="touch-btn active" id="touch-gear-btn" data-action="gear">GEAR</button>
+          <button type="button" class="touch-btn" id="touch-flaps-btn" data-action="flaps">FLAPS</button>
+          <button type="button" class="touch-btn tc-brake" id="touch-brake-btn" data-action="brake">BRAKE</button>
+          <button type="button" class="touch-btn" id="touch-smoke-btn" data-action="smoke">SMOKE</button>
+          <button type="button" class="touch-btn tc-small" id="touch-cam-btn" data-action="camera">CAM</button>
+          <button type="button" class="touch-btn tc-small tc-retry hidden" id="touch-retry-btn" data-action="retry">RETRY</button>
+        </div>
       </div>
-      <div class="touch-combat-cluster">
-        <button type="button" class="touch-btn active" id="touch-gear-btn">GEAR</button>
-        <button type="button" class="touch-btn" id="touch-flaps-btn">FLAPS</button>
-        <button type="button" class="touch-btn" id="touch-brake-btn">BRAKE</button>
-        <button type="button" class="touch-btn" id="touch-smoke-btn">SMOKE</button>
+    </section>
+
+    <!-- Phones: flying needs landscape -->
+    <section class="rotate-overlay" id="rotate-overlay" aria-live="polite">
+      <div class="rotate-card">
+        <svg class="rotate-icon" viewBox="0 0 64 64" aria-hidden="true">
+          <rect x="22" y="8" width="20" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/>
+          <path d="M14 50 a20 20 0 0 0 30 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M44 56 l-1-7 m1 7 l-7 0" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+        <div class="rotate-title">Turn your phone sideways</div>
+        <div class="rotate-sub">Flying is paused until you're in landscape.</div>
       </div>
     </section>
 
@@ -1187,6 +1676,13 @@ kbd {
 
           <div>
             <div class="section-label">Sandbox Flight Controls (Desktop &amp; Touch)</div>
+            <div class="touch-guide">
+              <div><b>Fly:</b> put your right thumb anywhere on the right of the screen and drag. Pull down to climb.</div>
+              <div><b>Throttle:</b> drag the THR bar up with your left thumb. Hold <b>BRAKE</b> to stop.</div>
+              <div><b>GEAR · FLAPS · SMOKE · CAM</b> sit next to the throttle.</div>
+              <div><b>LAB</b> (top right) has challenges, teleports and weather. Flight pauses while it is open.</div>
+              <div>Prefer tilting? Lab → Controls → <b>Tilt to Fly</b>. Lefty? <b>Stick: Left Thumb</b>.</div>
+            </div>
             <div class="controls-guide">
               <div class="key-pair"><span>Pitch Up / Down</span><span><kbd>S</kbd> <kbd>W</kbd> / <kbd>↓</kbd> <kbd>↑</kbd></span></div>
               <div class="key-pair"><span>Roll Left / Right</span><span><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd></span></div>
@@ -3320,7 +3816,7 @@ class WebGLFlightRenderer {
   }
 
   resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, this.maxDpr || 2);
     const w = Math.max(1, Math.floor(this.canvas.clientWidth * dpr));
     const h = Math.max(1, Math.floor(this.canvas.clientHeight * dpr));
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -4374,7 +4870,9 @@ class AvionicsHUD {
     this.drawPitchHorizon(ctx, cx, cy, body, Math.min(w, h));
 
     // 5. Left & Right Primary Flight Tapes + Config Indicators
-    const hudRadius = Math.min(w * 0.28, 225);
+    // Phones: pull the speed / altitude boxes in from the thumb areas.
+    // On a phone the speed and altitude boxes must clear the thumb controls on both edges.
+    const hudRadius = state.isPhone ? Math.max(90, Math.min(cx - 290, 175)) : Math.min(w * 0.28, 225);
     this.drawPrimaryTapes(ctx, cx, cy, hudRadius, state, player, tel);
 
     // 5b. Landing aids: approach course & glideslope deviation, PAPI repeater, target speed
@@ -4388,7 +4886,8 @@ class AvionicsHUD {
     }
 
     // 7. Archipelago Navigation Minimap (top-left below top bar so right side stays clear for Sandbox Lab drawer)
-    this.drawArchipelagoMap(ctx, 74, 118, 52, state);
+    if (state.isPhone) this.drawArchipelagoMap(ctx, 58, 100, 40, state);
+    else this.drawArchipelagoMap(ctx, 74, 118, 52, state);
 
     // 8. Advisory Warnings (STALL / GEAR UP ON APPROACH)
     let warnY = cy - 118;
@@ -4401,7 +4900,7 @@ class AvionicsHUD {
     } else if (!body.onGround && !body.gearDown && tel.agl < 65 && tel.airspeed < 95 && body.velocity.y < -1.5) {
       ctx.font = '700 13px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = HUD_AMBER;
-      ctx.fillText('CHECK LANDING GEAR [G]', cx, warnY);
+      ctx.fillText(state.touchVisible ? 'CHECK LANDING GEAR' : 'CHECK LANDING GEAR [G]', cx, warnY);
     }
 
     ctx.restore();
@@ -5270,7 +5769,10 @@ function shapeAxis(v, deadzone = GAMEPAD_DEADZONE, expo = 0.5) {
 
 /** Stick response presets offered in the Lab's Controls panel. */
 const STICK_RESPONSES = { linear: 0, default: 0.5, smooth: 0.8 };
-const DEFAULT_CONTROLS = { invertPitch: false, gradualKeys: true, stickResponse: 'default', showGhost: true };
+const DEFAULT_CONTROLS = {
+  invertPitch: false, gradualKeys: true, stickResponse: 'default', showGhost: true,
+  tilt: false, stickSide: 'right', haptics: true
+};
 const CONTROLS_KEY = 'archipelagoFlightSandbox.controls.v1';
 
 /** Control settings from `storage` (localStorage), falling back to defaults for anything missing or invalid. */
@@ -5282,6 +5784,9 @@ function loadControls(storage) {
     if (typeof saved.invertPitch === 'boolean') out.invertPitch = saved.invertPitch;
     if (typeof saved.gradualKeys === 'boolean') out.gradualKeys = saved.gradualKeys;
     if (typeof saved.showGhost === 'boolean') out.showGhost = saved.showGhost;
+    if (typeof saved.tilt === 'boolean') out.tilt = saved.tilt;
+    if (typeof saved.haptics === 'boolean') out.haptics = saved.haptics;
+    if (saved.stickSide === 'left' || saved.stickSide === 'right') out.stickSide = saved.stickSide;
     if (saved.stickResponse in STICK_RESPONSES) out.stickResponse = saved.stickResponse;
   } catch (_) { /* private mode or corrupt entry: defaults */ }
   return out;
@@ -5559,8 +6064,302 @@ class GhostStore {
 }
 
 
+// --- js/touch.js ---
+// Phone & tablet controls: a floating flight stick, a drag throttle, action buttons, optional
+// tilt steering and haptics. The pure helpers at the top are unit tested; the TouchFlightControls
+// class wires them to the DOM in #touch-controls.
+
+/** True on a phone-sized touch screen (not a tablet or a touch laptop). */
+function isPhoneDevice(win = globalThis) {
+  try {
+    const coarse = win.matchMedia && win.matchMedia('(pointer: coarse)').matches;
+    const s = win.screen || {};
+    return !!coarse && Math.min(s.width || Infinity, s.height || Infinity) <= 540;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Stick deflection for a finger `dx`, `dy` pixels from the stick centre, `radius` pixels at full
+ * deflection. Clamped to the unit circle; `y` > 0 = finger below centre = pull back (nose up).
+ */
+function stickVector(dx, dy, radius) {
+  const r = Math.max(1, radius);
+  let x = dx / r;
+  let y = dy / r;
+  const len = Math.hypot(x, y);
+  if (len > 1) { x /= len; y /= len; }
+  return { x, y };
+}
+
+/**
+ * Device tilt as {roll, pitch} in degrees for how the screen is turned (`angle` from
+ * screen.orientation: 0 portrait, 90 landscape with the top of the phone to the left, 270 to the
+ * right). roll > 0 = right side of the screen dipped; pitch > 0 = top edge tipped away (push).
+ */
+function tiltAxes(beta, gamma, angle) {
+  const a = ((Math.round(angle / 90) * 90) % 360 + 360) % 360;
+  switch (a) {
+    case 90: return { roll: beta, pitch: gamma };
+    case 270: return { roll: -beta, pitch: -gamma };
+    case 180: return { roll: -gamma, pitch: beta };
+    default: return { roll: gamma, pitch: -beta };
+  }
+}
+
+/**
+ * Stick input from tilt: degrees away from the `neutral` hold, full deflection at `rangeDeg`,
+ * with a small dead zone so a steady hand flies straight. Same sign convention as stickVector.
+ */
+function tiltToStick(tilt, neutral, rangeDeg = 25, deadDeg = 2) {
+  const axis = (d) => {
+    if (Math.abs(d) <= deadDeg) return 0;
+    return Math.sign(d) * Math.min(1, (Math.abs(d) - deadDeg) / (rangeDeg - deadDeg));
+  };
+  return { x: axis(tilt.roll - neutral.roll), y: axis(neutral.pitch - tilt.pitch) };
+}
+
+// Keyboard hints in banners and cards, said the touch way.
+const TOUCH_PHRASES = [
+  [/HOLD \[SHIFT\] TO THROTTLE UP & ROTATE \[S\]/g, 'SLIDE THROTTLE UP, PULL BACK TO ROTATE'],
+  [/HOLD \[SHIFT\] FULL THROTTLE TO LAUNCH!?/g, 'SLIDE THROTTLE TO FULL TO LAUNCH!'],
+  [/PRESS \[K\] FOR AIRSHOW SMOKE/g, 'TAP SMOKE FOR AIRSHOW SMOKE'],
+  [/PRESS \[G\] FOR GEAR/g, 'TAP GEAR'],
+  [/HOLD \[B\] TO BRAKE/g, 'HOLD BRAKE'],
+  [/PRESS \[C\] OR D-PAD DOWN TO RETRY/g, 'TAP RETRY TO GO AGAIN'],
+  [/PRESS \[T\] TO GO AGAIN/g, 'TAP GO AGAIN FOR ANOTHER RUN']
+];
+
+/** Rewrites keyboard hints ("HOLD [B] TO BRAKE") for touch; strips any other "[KEY]". */
+function touchText(text) {
+  let out = String(text);
+  for (const [re, rep] of TOUCH_PHRASES) out = out.replace(re, rep);
+  return out.replace(/\s*\[[A-Z0-9 ]{1,6}\]/g, '');
+}
+
+/** Short vibration if the device and the setting allow it. */
+function haptic(pattern, enabled = true) {
+  try {
+    if (enabled && typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(pattern);
+  } catch (_) { /* not allowed */ }
+}
+
+/**
+ * On-screen flight controls. `opts`:
+ *   getThrottle() / setThrottle(v)  throttle 0..1
+ *   onAction(name, down)            'gear' | 'flaps' | 'smoke' | 'camera' | 'retry' (down only), 'brake' (down + up)
+ *   expo()                          stick response curve (STICK_RESPONSES value)
+ *   hapticsOn()                     whether to vibrate
+ */
+class TouchFlightControls {
+  constructor(root, opts) {
+    this.root = root;
+    this.opts = opts;
+    this.stick = { x: 0, y: 0, active: false, id: null, cx: 0, cy: 0 };
+    this.tilt = { enabled: false, raw: null, neutral: { roll: 0, pitch: 0 }, needsCalibrate: true };
+    this.throttleDrag = null;
+    this.side = 'right';
+    this.radius = 58;
+
+    this.stickArea = root.querySelector('#tc-stick-area');
+    this.stickBase = root.querySelector('#tc-stick-base');
+    this.stickKnob = root.querySelector('#tc-stick-knob');
+    this.throttleEl = root.querySelector('#tc-throttle');
+    this.throttleFill = root.querySelector('#touch-throttle-fill');
+    this.throttleText = root.querySelector('#tc-throttle-value');
+
+    this.bindStick();
+    this.bindThrottle();
+    this.bindButtons();
+    this.onOrientation = (e) => {
+      if (e.beta === null || e.gamma === null) return;
+      this.tilt.raw = tiltAxes(e.beta, e.gamma, screenAngle());
+      if (this.tilt.needsCalibrate) this.calibrate();
+    };
+  }
+
+  /** {x: roll, y: pitch} in -1..1 from the stick, plus tilt when it is on. */
+  axes() {
+    let x = 0;
+    let y = 0;
+    if (this.stick.active) {
+      const expo = this.opts.expo ? this.opts.expo() : 0.5;
+      x = shapeAxis(this.stick.x, 0.06, expo);
+      y = shapeAxis(this.stick.y, 0.06, expo);
+    }
+    if (this.tilt.enabled && this.tilt.raw) {
+      const t = tiltToStick(this.tilt.raw, this.tilt.neutral);
+      x = Math.max(-1, Math.min(1, x + t.x));
+      y = Math.max(-1, Math.min(1, y + t.y));
+    }
+    return { x, y, active: this.stick.active || (this.tilt.enabled && !!this.tilt.raw) };
+  }
+
+  setSide(side) {
+    this.side = side === 'left' ? 'left' : 'right';
+    this.root.classList.toggle('stick-left', this.side === 'left');
+    this.releaseStick();
+  }
+
+  /** Turns tilt steering on or off. Resolves to whether it is on (permission can be refused). */
+  async setTilt(on) {
+    if (!on) {
+      this.tilt.enabled = false;
+      window.removeEventListener('deviceorientation', this.onOrientation);
+      return false;
+    }
+    try {
+      const DOE = window.DeviceOrientationEvent;
+      if (DOE && typeof DOE.requestPermission === 'function' && (await DOE.requestPermission()) !== 'granted') return false;
+    } catch (_) {
+      return false;
+    }
+    this.tilt.enabled = true;
+    this.tilt.needsCalibrate = true;
+    window.addEventListener('deviceorientation', this.onOrientation);
+    return true;
+  }
+
+  /** The current hold becomes level flight. */
+  calibrate() {
+    if (!this.tilt.raw) { this.tilt.needsCalibrate = true; return; }
+    this.tilt.neutral = { ...this.tilt.raw };
+    this.tilt.needsCalibrate = false;
+  }
+
+  syncThrottle() {
+    const v = this.opts.getThrottle();
+    if (this.throttleFill) this.throttleFill.style.height = `${Math.round(v * 100)}%`;
+    if (this.throttleText) this.throttleText.textContent = `${Math.round(v * 100)}%`;
+  }
+
+  // ---- stick: appears under the thumb anywhere in its half of the screen ----
+
+  bindStick() {
+    const area = this.stickArea;
+    area.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      if (this.stick.active) return;
+      const t = e.changedTouches[0];
+      const rect = area.getBoundingClientRect();
+      const m = this.radius + 8;
+      // Centre under the thumb, kept far enough from the edges for full travel.
+      this.stick.cx = Math.max(rect.left + m, Math.min(rect.right - m, t.clientX));
+      this.stick.cy = Math.max(rect.top + m, Math.min(rect.bottom - m, t.clientY));
+      this.stick.active = true;
+      this.stick.id = t.identifier;
+      this.stickBase.classList.add('live');
+      this.stickBase.style.left = `${this.stick.cx - rect.left}px`;
+      this.stickBase.style.top = `${this.stick.cy - rect.top}px`;
+      this.moveStick(t);
+      haptic(8, this.opts.hapticsOn());
+    }, { passive: false });
+    area.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) if (t.identifier === this.stick.id) this.moveStick(t);
+    }, { passive: false });
+    const end = (e) => {
+      for (const t of e.changedTouches) if (t.identifier === this.stick.id) this.releaseStick();
+    };
+    area.addEventListener('touchend', end);
+    area.addEventListener('touchcancel', end);
+  }
+
+  moveStick(t) {
+    const v = stickVector(t.clientX - this.stick.cx, t.clientY - this.stick.cy, this.radius);
+    this.stick.x = v.x;
+    this.stick.y = v.y;
+    this.stickKnob.style.transform = `translate(${(v.x * this.radius).toFixed(1)}px, ${(v.y * this.radius).toFixed(1)}px)`;
+  }
+
+  releaseStick() {
+    this.stick.active = false;
+    this.stick.id = null;
+    this.stick.x = 0;
+    this.stick.y = 0;
+    this.stickKnob.style.transform = 'translate(0px, 0px)';
+    this.stickBase.classList.remove('live');
+    this.stickBase.style.left = '';
+    this.stickBase.style.top = '';
+  }
+
+  // ---- throttle: drag up / down (relative, so touching it never jumps the power) ----
+
+  bindThrottle() {
+    const el = this.throttleEl;
+    el.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      this.throttleDrag = { id: t.identifier, y: t.clientY, start: this.opts.getThrottle(), detent: Math.round(this.opts.getThrottle() * 4) };
+      el.classList.add('pressed');
+    }, { passive: false });
+    el.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      const d = this.throttleDrag;
+      if (!d) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier !== d.id) continue;
+        const h = el.getBoundingClientRect().height;
+        const v = Math.max(0, Math.min(1, d.start - (t.clientY - d.y) / (h * 0.85)));
+        this.opts.setThrottle(v);
+        // A tick at 0, 25, 50, 75 and 100 %.
+        const detent = Math.round(v * 4);
+        if (detent !== d.detent && Math.abs(v * 4 - detent) < 0.06) {
+          d.detent = detent;
+          haptic(6, this.opts.hapticsOn());
+        }
+      }
+    }, { passive: false });
+    const end = (e) => {
+      for (const t of e.changedTouches) {
+        if (this.throttleDrag && t.identifier === this.throttleDrag.id) {
+          this.throttleDrag = null;
+          el.classList.remove('pressed');
+        }
+      }
+    };
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+  }
+
+  // ---- buttons: data-action on each; brake is hold-to-use ----
+
+  bindButtons() {
+    for (const btn of this.root.querySelectorAll('[data-action]')) {
+      const action = btn.dataset.action;
+      btn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        btn.classList.add('pressed');
+        haptic(10, this.opts.hapticsOn());
+        this.opts.onAction(action, true);
+      }, { passive: false });
+      const up = () => {
+        btn.classList.remove('pressed');
+        if (action === 'brake') this.opts.onAction(action, false);
+      };
+      btn.addEventListener('touchend', up);
+      btn.addEventListener('touchcancel', up);
+      // Mouse / pen fallback (desktop testing, Samsung DeX)
+      btn.addEventListener('click', (e) => {
+        if (e.pointerType === 'touch' || e.detail === 0) return;
+        if (action !== 'brake') this.opts.onAction(action, true);
+      });
+    }
+  }
+}
+
+function screenAngle() {
+  try {
+    if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+  } catch (_) { /* fall through */ }
+  return typeof window.orientation === 'number' ? window.orientation : 0;
+}
+
+
 // --- js/game.js ---
 // Archipelago Flight Sandbox — Main 60 Hz Simulation Loop, Sandbox Flight Lab, Landings, Sky Rings & Controls
+
 
 
 
@@ -5655,10 +6454,15 @@ class FlightSandboxGame {
     this.mouseControlEnabled = false;
     this.mouseStick = { x: 0, y: 0 };
     this.mouseButtons = { left: false };
-    this.touchStick = { active: false, id: null, x: 0, y: 0 };
     this.touchBrakeHeld = false;
     this.touchVisible = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-    this.showTelemetry = true;
+    // Phones: landscape flying, compact UI, Lab as a sheet that holds the sim while open
+    this.isPhone = isPhoneDevice(window);
+    document.body.classList.toggle('phone', this.isPhone);
+    if (this.isPhone) this.labOpen = false;
+    this.simHeld = false;
+    this.stallBuzzAt = -10;
+    this.showTelemetry = !this.isPhone;
 
     this.catapultBoostTimer = 0;
     this.lastTouchdownTime = -10;
@@ -5671,6 +6475,12 @@ class FlightSandboxGame {
     this.bindInputs();
     this.bindChallengesAndControls();
     this.updateTouchVisibility();
+    if (this.isPhone) {
+      this.renderer.maxDpr = 1.75;
+      document.getElementById('btn-lab').textContent = 'LAB';
+      document.getElementById('btn-menu').textContent = 'MENU';
+      document.getElementById('drawer-close-btn').textContent = 'CLOSE ✕';
+    }
 
     requestAnimationFrame((now) => this.frame(now));
   }
@@ -5815,6 +6625,7 @@ class FlightSandboxGame {
     // 3. Hangar Launch / Resume / Respawn
     document.getElementById('launch-btn').addEventListener('click', () => {
       this.audio.init();
+      this.enterPhoneFullscreen();
       if (this.inFlight && this.paused) {
         this.setPaused(false);
       } else {
@@ -5877,6 +6688,7 @@ class FlightSandboxGame {
     document.querySelectorAll('[data-teleport]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.teleportToLocation(btn.dataset.teleport);
+        if (this.isPhone) this.toggleLabDrawer(false);
         btn.blur();
       });
     });
@@ -5976,6 +6788,18 @@ class FlightSandboxGame {
       this.showBanner('PHYSICS & WEATHER RESET TO EARTH STANDARD', 1700);
       e.currentTarget.blur();
     });
+  }
+
+  /**
+   * Phones hold the simulation while the Lab sheet covers the screen or the phone is upright
+   * (the rotate overlay shows); the world keeps rendering behind.
+   */
+  updateSimHold() {
+    const portrait = this.isPhone && window.innerHeight > window.innerWidth;
+    document.body.classList.toggle('portrait-hold', portrait && this.inFlight && !this.paused);
+    const held = this.inFlight && !this.paused && this.isPhone && (portrait || this.labOpen);
+    if (held && !this.simHeld && this.touchUI) this.touchUI.releaseStick();
+    this.simHeld = held;
   }
 
   toggleLabDrawer(forceState = null) {
@@ -6251,6 +7075,7 @@ class FlightSandboxGame {
   }
 
   updateTouchVisibility() {
+    document.body.classList.toggle('touch', this.touchVisible);
     const tc = document.getElementById('touch-controls');
     tc.classList.toggle('hidden', !this.touchVisible || !this.inFlight || this.paused);
     document.getElementById('btn-touch-toggle').classList.toggle('active', this.touchVisible);
@@ -6317,110 +7142,61 @@ class FlightSandboxGame {
       this.syncThrottleUI();
     }, { passive: true });
 
-    // Multi-touch Virtual Flight Stick
-    const stickZone = document.getElementById('touch-stick-zone');
-    const stickKnob = document.getElementById('touch-stick-knob');
-    const updateStick = (touch) => {
-      const rect = stickZone.getBoundingClientRect();
-      const cx = rect.left + rect.width * 0.5;
-      const cy = rect.top + rect.height * 0.5;
-      const maxR = rect.width * 0.42;
-      let dx = touch.clientX - cx;
-      let dy = touch.clientY - cy;
-      const dist = Math.hypot(dx, dy);
-      if (dist > maxR) {
-        dx = (dx / dist) * maxR;
-        dy = (dy / dist) * maxR;
-      }
-      stickKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-      this.touchStick.x = dx / maxR;
-      this.touchStick.y = dy / maxR;
-    };
-
-    stickZone.addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      this.audio.init();
-      const t = e.changedTouches[0];
-      this.touchStick.active = true;
-      this.touchStick.id = t.identifier;
-      updateStick(t);
-    }, { passive: false });
-
-    stickZone.addEventListener('touchmove', (e) => {
-      e.preventDefault();
-      for (const t of e.changedTouches) {
-        if (t.identifier === this.touchStick.id) updateStick(t);
-      }
-    }, { passive: false });
-
-    const resetStick = (e) => {
-      for (const t of e.changedTouches) {
-        if (t.identifier === this.touchStick.id) {
-          this.touchStick.active = false;
-          this.touchStick.id = null;
-          this.touchStick.x = 0;
-          this.touchStick.y = 0;
-          stickKnob.style.transform = 'translate(0px, 0px)';
+    // Phone & tablet controls (docs/js/touch.js)
+    this.touchUI = new TouchFlightControls(document.getElementById('touch-controls'), {
+      getThrottle: () => this.player.throttle,
+      setThrottle: (v) => {
+        this.audio.init();
+        this.player.throttle = v;
+        this.syncThrottleUI();
+      },
+      expo: () => STICK_RESPONSES[this.controls.stickResponse],
+      hapticsOn: () => this.controls.haptics,
+      onAction: (action, down) => {
+        this.audio.init();
+        if (action === 'brake') {
+          this.touchBrakeHeld = down;
+          return;
         }
+        if (action === 'gear') this.toggleLandingGear();
+        else if (action === 'flaps') this.cycleFlaps();
+        else if (action === 'smoke') this.cycleSmokeColor();
+        else if (action === 'camera') this.cycleCamera();
+        else if (action === 'retry') this.retryChallenge();
       }
-    };
-    stickZone.addEventListener('touchend', resetStick);
-    stickZone.addEventListener('touchcancel', resetStick);
-
-    // Touch Throttle Slider
-    const thrZone = document.getElementById('touch-throttle-zone');
-    const updateTouchThrottle = (clientY) => {
-      const rect = thrZone.getBoundingClientRect();
-      const frac = 1.0 - (clientY - rect.top) / rect.height;
-      this.player.throttle = Math.max(0, Math.min(1, frac));
-      this.syncThrottleUI();
-    };
-    thrZone.addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      this.audio.init();
-      updateTouchThrottle(e.changedTouches[0].clientY);
-    }, { passive: false });
-    thrZone.addEventListener('touchmove', (e) => {
-      e.preventDefault();
-      updateTouchThrottle(e.changedTouches[0].clientY);
-    }, { passive: false });
-
-    // Touch Sandbox Buttons (Gear, Flaps, Brake, Smoke)
-    document.getElementById('touch-gear-btn').addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      this.audio.init();
-      this.toggleLandingGear();
-    }, { passive: false });
-
-    document.getElementById('touch-flaps-btn').addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      this.audio.init();
-      this.cycleFlaps();
-    }, { passive: false });
-
-    const brkBtn = document.getElementById('touch-brake-btn');
-    brkBtn.addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      this.touchBrakeHeld = true;
-      brkBtn.classList.add('pressed');
-    }, { passive: false });
-    brkBtn.addEventListener('touchend', () => { this.touchBrakeHeld = false; brkBtn.classList.remove('pressed'); });
-    brkBtn.addEventListener('touchcancel', () => { this.touchBrakeHeld = false; brkBtn.classList.remove('pressed'); });
-
-    document.getElementById('touch-smoke-btn').addEventListener('touchstart', (e) => {
-      e.preventDefault();
-      this.cycleSmokeColor();
-    }, { passive: false });
+    });
   }
 
   syncThrottleUI() {
-    const fill = document.getElementById('touch-throttle-fill');
-    if (fill) fill.style.height = `${Math.round(this.player.throttle * 100)}%`;
+    if (this.touchUI) this.touchUI.syncThrottle();
+  }
+
+  /** Phones: go fullscreen and lock to landscape when a flight starts (needs the tap's user gesture). */
+  enterPhoneFullscreen() {
+    if (!this.isPhone) return;
+    const standalone = window.matchMedia && window.matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+    const lock = () => {
+      try {
+        const p = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape');
+        if (p && p.catch) p.catch(() => {});
+      } catch (_) { /* not supported */ }
+    };
+    if (standalone || document.fullscreenElement) { lock(); return; }
+    try {
+      const el = document.documentElement;
+      const p = el.requestFullscreen && el.requestFullscreen({ navigationUI: 'hide' });
+      if (p && p.then) p.then(lock).catch(() => {});
+    } catch (_) { /* not supported */ }
+  }
+
+  /** Vibrate if haptics are on. */
+  buzz(pattern) {
+    if (this.touchVisible) haptic(pattern, this.controls.haptics);
   }
 
   showBanner(text, durationMs = 2600) {
     const el = document.getElementById('center-banner');
-    el.textContent = text;
+    el.textContent = this.touchVisible ? touchText(text) : text;
     el.classList.add('visible');
     if (this.bannerTimeout) clearTimeout(this.bannerTimeout);
     this.bannerTimeout = setTimeout(() => el.classList.remove('visible'), durationMs);
@@ -6546,7 +7322,8 @@ class FlightSandboxGame {
     this.lastFrameTime = now;
 
     this.pollGamepad();
-    if (!this.paused) {
+    this.updateSimHold();
+    if (!this.paused && !this.simHeld) {
       this.elapsedTime += dt;
       this.accumulator += dt;
       while (this.accumulator >= FIXED_DT) {
@@ -6600,6 +7377,12 @@ class FlightSandboxGame {
     this.stepGhost();
 
     this.stepParticles(dt);
+
+    // Stall shaker on phones: a buzz as the wing lets go, repeated while it stays stalled.
+    if (this.player.body.telemetry.isStalling && this.elapsedTime - this.stallBuzzAt > 1.2) {
+      this.stallBuzzAt = this.elapsedTime;
+      this.buzz([40, 30, 40, 30, 40]);
+    }
 
     this.audio.updateFlightLoop({
       specId: this.player.body.spec.id,
@@ -6667,10 +7450,11 @@ class FlightSandboxGame {
       yaw = roll * 0.65;
     }
 
-    if (this.touchStick.active) {
-      roll = Math.max(-1, Math.min(1, roll + this.touchStick.x));
-      pitch = Math.max(-1, Math.min(1, pitch + this.touchStick.y));
-      if (body.onGround) yaw = this.touchStick.x * 0.7;
+    const touchAxes = this.touchUI ? this.touchUI.axes() : null;
+    if (touchAxes && touchAxes.active) {
+      roll = Math.max(-1, Math.min(1, roll + touchAxes.x));
+      pitch = Math.max(-1, Math.min(1, pitch + touchAxes.y));
+      if (body.onGround) yaw = touchAxes.x * 0.7;
     } else if (this.mouseControlEnabled) {
       roll = Math.max(-1, Math.min(1, roll + this.mouseStick.x));
       pitch = Math.max(-1, Math.min(1, pitch + this.mouseStick.y));
@@ -6716,6 +7500,7 @@ class FlightSandboxGame {
 
     this.audio.playTouchdown(info.arrested);
     const vs = Math.abs(info.verticalSpeed);
+    this.buzz(info.arrested ? [60, 40, 120] : (vs < 1.5 ? 20 : (vs < 3.8 ? 45 : [80, 40, 80])));
 
     const body = this.player.body;
     const score = scoreLanding({
@@ -6762,7 +7547,9 @@ class FlightSandboxGame {
     this.showScoreCard(`LANDING · ${score.stripName}`, `${score.total}`, score.grade, tagClass, rows, footer, 7000);
   }
 
-  showScoreCard(title, value, tag, tagClass, rows, footer, durationMs) {
+  /** `action` {label, run} adds a tappable button (Retry, Go again). */
+  showScoreCard(title, value, tag, tagClass, rows, footer, durationMs, action = null) {
+    if (footer && this.touchVisible) footer = touchText(footer);
     const el = document.getElementById('score-card');
     const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     const table = rows.length
@@ -6772,7 +7559,15 @@ class FlightSandboxGame {
       `<div class="sc-title">${esc(title)}</div>` +
       `<div class="sc-headline"><span class="sc-value">${esc(value)}</span><span class="sc-tag ${tagClass}">${esc(tag)}</span></div>` +
       table +
-      (footer ? `<div class="sc-footer">${esc(footer)}</div>` : '');
+      (footer ? `<div class="sc-footer">${esc(footer)}</div>` : '') +
+      (action ? `<button type="button" class="sc-action">${esc(action.label)}</button>` : '');
+    if (action) {
+      el.querySelector('.sc-action').addEventListener('click', (e) => {
+        e.stopPropagation();
+        el.classList.add('hidden');
+        action.run();
+      });
+    }
     // Restart the entrance animation for back-to-back cards.
     el.classList.add('hidden');
     void el.offsetWidth;
@@ -6787,6 +7582,7 @@ class FlightSandboxGame {
     const def = challengeById(id);
     if (!def || !this.inFlight) return;
     this.lastChallengeId = id;
+    document.getElementById('touch-retry-btn').classList.remove('hidden');
     this.cancelChallenge(null);
     this.applyChallengeWeather(def);
     this.selectSpec(def.aircraft);
@@ -6854,7 +7650,9 @@ class FlightSandboxGame {
       rows.push(['Best', isRun ? formatRunTime(record.best) : String(record.best), starString(record.stars)]);
     }
     const footer = ghostSaved ? 'GHOST SAVED · PRESS [C] OR D-PAD DOWN TO RETRY' : 'PRESS [C] OR D-PAD DOWN TO RETRY';
-    this.showScoreCard(`CHALLENGE · ${def.title.toUpperCase()}`, starString(result.stars), tag, tagClass, rows, footer, 10000);
+    this.showScoreCard(`CHALLENGE · ${def.title.toUpperCase()}`, starString(result.stars), tag, tagClass, rows, footer, 10000,
+      { label: 'Retry', run: () => this.startChallenge(def.id) });
+    this.buzz(result.stars > 0 ? [30, 60, 30, 60, 30 + result.stars * 30] : 220);
     this.restoreWeather();
     this.updateTopChips();
     this.renderChallengeList();
@@ -6945,12 +7743,64 @@ class FlightSandboxGame {
     this.ghost = pose ? { ...pose, specId: run.playback.specId } : null;
   }
 
+  // ---- Touch settings (Controls panel) ----------------------------------------------------
+
+  bindTouchSettings() {
+    const tiltBtn = document.getElementById('toggle-tilt');
+    const levelBtn = document.getElementById('btn-tilt-level');
+    const sideBtn = document.getElementById('toggle-stick-side');
+    const hapticsBtn = document.getElementById('toggle-haptics');
+    const sync = () => {
+      tiltBtn.classList.toggle('active', this.controls.tilt);
+      tiltBtn.textContent = `Tilt to Fly: ${this.controls.tilt ? 'ON' : 'OFF'}`;
+      levelBtn.disabled = !this.controls.tilt;
+      sideBtn.textContent = `Stick: ${this.controls.stickSide === 'left' ? 'Left' : 'Right'} Thumb`;
+      hapticsBtn.classList.toggle('active', this.controls.haptics);
+      hapticsBtn.textContent = `Haptics: ${this.controls.haptics ? 'ON' : 'OFF'}`;
+    };
+    const save = () => { saveControls(this.storage, this.controls); sync(); };
+    this.touchUI.setSide(this.controls.stickSide);
+    // Tilt can need a permission tap (iOS), so a saved "on" is re-requested on the first touch.
+    if (this.controls.tilt) {
+      const arm = () => { this.touchUI.setTilt(true).then((on) => { if (!on) { this.controls.tilt = false; save(); } }); };
+      window.addEventListener('touchend', arm, { once: true });
+    }
+    tiltBtn.addEventListener('click', async (e) => {
+      e.currentTarget.blur();
+      const on = await this.touchUI.setTilt(!this.controls.tilt);
+      this.controls.tilt = on;
+      this.showBanner(on ? 'TILT TO FLY ON — HOLD THE PHONE LEVEL, THEN TAP LEVEL TILT HERE IF IT DRIFTS' : 'TILT TO FLY OFF', 2600);
+      save();
+    });
+    levelBtn.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this.touchUI.calibrate();
+      this.showBanner('TILT LEVELLED', 1200);
+    });
+    sideBtn.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this.controls.stickSide = this.controls.stickSide === 'left' ? 'right' : 'left';
+      this.touchUI.setSide(this.controls.stickSide);
+      save();
+    });
+    hapticsBtn.addEventListener('click', (e) => {
+      e.currentTarget.blur();
+      this.controls.haptics = !this.controls.haptics;
+      save();
+      this.buzz(30);
+    });
+    sync();
+  }
+
   // ---- Controls panel ---------------------------------------------------------------------
 
   bindChallengesAndControls() {
     document.getElementById('challenge-list').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-challenge]');
-      if (btn) this.startChallenge(btn.dataset.challenge);
+      if (btn) {
+        this.startChallenge(btn.dataset.challenge);
+        if (this.isPhone) this.toggleLabDrawer(false);
+      }
     });
     this.renderChallengeList();
 
@@ -6968,6 +7818,7 @@ class FlightSandboxGame {
       e.currentTarget.blur();
     });
     this.syncWindReadout();
+    this.bindTouchSettings();
 
     const invertBtn = document.getElementById('toggle-invert-pitch');
     const gradualBtn = document.getElementById('toggle-gradual-keys');
@@ -7073,7 +7924,8 @@ class FlightSandboxGame {
     const mid = Math.floor(result.splits.length / 2);
     rows.push([`Gate ${mid + 1}`, formatRunTime(result.splits[mid]), '']);
     rows.push([`Gate ${result.splits.length}`, formatRunTime(result.total), '']);
-    this.showScoreCard(`RING RUN · ${name}`, formatRunTime(result.total), tag, tagClass, rows, footer, 9000);
+    this.showScoreCard(`RING RUN · ${name}`, formatRunTime(result.total), tag, tagClass, rows, footer, 9000,
+      { label: 'Go again', run: () => this.teleportToLocation('ringStart') });
     this.showBanner(`ALL ${this.rings.length} GATES! ${formatRunTime(result.total)}`, 3600);
   }
 
@@ -7094,6 +7946,7 @@ class FlightSandboxGame {
 
     ring.passed = true;
     this.audio.playRingCollect();
+    this.buzz(18);
 
     // Celebratory ring burst sparkles
     for (let s = 0; s < 18; s++) {
@@ -7306,5 +8159,11 @@ if (document.readyState === 'loading') {
 })();
 
 </script>
+  <script>
+    // Installable app: cache the game for offline play (not in the single-file offline build).
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+  </script>
 </body>
 </html>

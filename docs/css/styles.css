@@ -30,13 +30,32 @@ html, body {
   background-color: var(--bg-deep);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Flying surfaces take raw touches; menus (hangar, Lab) keep vertical scrolling. */
+#gl-canvas,
+.touch-controls,
+.top-bar {
   touch-action: none;
+}
+
+.overlay-screen,
+.sandbox-drawer {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+button {
+  touch-action: manipulation;
 }
 
 #viewport-container {
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -679,80 +698,6 @@ kbd {
   display: none;
 }
 
-.touch-stick-zone {
-  position: absolute;
-  left: 20px;
-  bottom: 22px;
-  width: 144px;
-  height: 144px;
-  border-radius: 50%;
-  background: rgba(12, 20, 28, 0.45);
-  border: 1.5px solid rgba(59, 242, 140, 0.32);
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.touch-stick-knob {
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background: rgba(59, 242, 140, 0.25);
-  border: 1.5px solid var(--hud-green);
-  transform: translate(0px, 0px);
-  pointer-events: none;
-}
-
-.touch-throttle-zone {
-  position: absolute;
-  left: 180px;
-  bottom: 26px;
-  width: 38px;
-  height: 136px;
-  border-radius: 6px;
-  background: rgba(12, 20, 28, 0.52);
-  border: 1px solid var(--line-strong);
-  pointer-events: auto;
-  overflow: hidden;
-}
-
-.touch-throttle-fill {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 0%;
-  background: linear-gradient(180deg, var(--hud-amber), rgba(59, 242, 140, 0.45));
-  pointer-events: none;
-}
-
-.touch-throttle-label {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  letter-spacing: 0.12em;
-  color: var(--text-primary);
-  pointer-events: none;
-}
-
-.touch-combat-cluster {
-  position: absolute;
-  right: 20px;
-  bottom: 22px;
-  display: grid;
-  grid-template-columns: repeat(2, 70px);
-  grid-template-rows: repeat(2, 58px);
-  gap: 8px;
-  pointer-events: auto;
-}
-
 .touch-btn {
   border-radius: 8px;
   background: rgba(14, 22, 31, 0.72);
@@ -957,3 +902,506 @@ kbd {
   width: 100%;
   margin-top: 8px;
 }
+
+/* ===== Touch flight controls (phones & tablets) ======================================== */
+.touch-controls {
+  --tc-pad: max(12px, env(safe-area-inset-bottom));
+  --tc-side: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+/* Stick: lives in one half of the screen and appears under the thumb */
+.tc-stick-area {
+  position: absolute;
+  top: 56px;
+  bottom: 0;
+  right: 0;
+  width: 46%;
+  pointer-events: auto;
+}
+
+.touch-controls.stick-left .tc-stick-area {
+  right: auto;
+  left: 0;
+}
+
+.tc-stick-base {
+  position: absolute;
+  left: calc(100% - var(--tc-side) - 66px);
+  top: calc(100% - var(--tc-pad) - 66px);
+  width: 132px;
+  height: 132px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0.55;
+  transition: opacity 0.18s ease, left 0.22s ease, top 0.22s ease;
+}
+
+.touch-controls.stick-left .tc-stick-base {
+  left: calc(var(--tc-side) + 66px);
+}
+
+.tc-stick-base.live {
+  opacity: 1;
+  transition: opacity 0.1s ease;
+}
+
+.tc-stick-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(59, 242, 140, 0.08) 0%, rgba(10, 16, 22, 0.42) 70%);
+  border: 1.5px solid rgba(59, 242, 140, 0.4);
+  box-shadow: inset 0 0 18px rgba(59, 242, 140, 0.12);
+}
+
+.tc-stick-ring::before,
+.tc-stick-ring::after {
+  content: '';
+  position: absolute;
+  background: rgba(59, 242, 140, 0.22);
+}
+
+.tc-stick-ring::before { left: 50%; top: 14px; bottom: 14px; width: 1px; }
+.tc-stick-ring::after { top: 50%; left: 14px; right: 14px; height: 1px; }
+
+.tc-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(120, 255, 180, 0.55), rgba(59, 242, 140, 0.18) 70%);
+  border: 2px solid var(--hud-green);
+  box-shadow: 0 0 16px rgba(59, 242, 140, 0.35);
+}
+
+.tc-stick-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -18px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.2em;
+  color: rgba(234, 242, 246, 0.6);
+}
+
+.tc-stick-base.live .tc-stick-hint { opacity: 0; }
+
+/* Throttle + switches under the other thumb */
+.tc-panel {
+  position: absolute;
+  left: var(--tc-side);
+  bottom: var(--tc-pad);
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.touch-controls.stick-left .tc-panel {
+  left: auto;
+  right: var(--tc-side);
+  flex-direction: row-reverse;
+}
+
+.tc-throttle {
+  position: relative;
+  width: 64px;
+  height: clamp(150px, 50vh, 250px);
+  border-radius: 16px;
+  background: rgba(10, 16, 22, 0.58);
+  border: 1.5px solid var(--line-strong);
+  overflow: hidden;
+  pointer-events: auto;
+  backdrop-filter: blur(6px);
+}
+
+.tc-throttle.pressed {
+  border-color: var(--hud-green);
+}
+
+.touch-throttle-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: linear-gradient(0deg, rgba(59, 242, 140, 0.55) 0%, rgba(59, 242, 140, 0.35) 70%, rgba(245, 166, 35, 0.75) 100%);
+  pointer-events: none;
+}
+
+.tc-throttle-ticks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  pointer-events: none;
+}
+
+.tc-throttle-ticks i {
+  display: block;
+  height: 1px;
+  margin: 0 10px;
+  background: rgba(234, 242, 246, 0.28);
+}
+
+.tc-throttle-label,
+.tc-throttle-value {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.tc-throttle-label {
+  top: 8px;
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+  color: var(--text-secondary);
+}
+
+.tc-throttle-value {
+  bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tc-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 62px);
+  grid-auto-rows: 52px;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.touch-btn {
+  border-radius: 12px;
+  background: rgba(12, 19, 27, 0.66);
+  border: 1.5px solid var(--line-strong);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.touch-btn.tc-small {
+  height: 40px;
+  align-self: end;
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.touch-btn.tc-retry {
+  color: var(--hud-amber);
+  border-color: rgba(245, 166, 35, 0.55);
+}
+
+.touch-btn.hidden {
+  visibility: hidden;
+}
+
+.touch-btn.active {
+  border-color: var(--hud-green);
+  color: var(--hud-green);
+  box-shadow: inset 0 0 12px rgba(59, 242, 140, 0.12);
+}
+
+.touch-btn:active,
+.touch-btn.pressed {
+  background: rgba(59, 242, 140, 0.26);
+  transform: scale(0.94);
+}
+
+/* Score card: tappable Retry / Go again */
+.sc-action {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  margin-top: 9px;
+  border: none;
+  border-radius: 6px;
+  background: var(--hud-green);
+  color: #06140c;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sc-action:active {
+  filter: brightness(0.9);
+}
+
+/* Touch-only settings and guide */
+.touch-settings,
+.touch-guide {
+  display: none;
+}
+
+body.touch .touch-settings {
+  display: block;
+  margin-top: 10px;
+}
+
+body.touch .touch-guide {
+  display: grid;
+}
+
+body.touch .controls-guide {
+  display: none;
+}
+
+.touch-guide {
+  grid-template-columns: 1fr;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.touch-guide b {
+  color: var(--hud-green);
+  font-weight: 600;
+}
+
+/* Rotate-to-landscape screen (phones, while flying) */
+.rotate-overlay {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 11, 16, 0.92);
+  backdrop-filter: blur(8px);
+}
+
+body.portrait-hold .rotate-overlay {
+  display: flex;
+}
+
+.rotate-card {
+  text-align: center;
+  padding: 24px;
+}
+
+.rotate-icon {
+  width: 84px;
+  height: 84px;
+  color: var(--hud-green);
+  animation: rotate-hint 2.4s ease-in-out infinite;
+}
+
+@keyframes rotate-hint {
+  0%, 25% { transform: rotate(0deg); }
+  55%, 85% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+
+.rotate-title {
+  margin-top: 14px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.rotate-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* ===== Phone layout ===================================================================== */
+body.phone .top-bar {
+  top: max(8px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  gap: 6px;
+}
+
+body.phone .top-bar-group {
+  gap: 5px;
+  flex-wrap: nowrap;
+}
+
+body.phone .chip {
+  padding: 5px 8px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+body.phone .icon-btn {
+  min-height: 38px;
+  min-width: 44px;
+  padding: 0 10px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+body.phone #chip-status,
+body.phone #btn-telemetry,
+body.phone #btn-touch-toggle,
+body.phone .telemetry-card {
+  display: none;
+}
+
+body.phone .center-banner {
+  top: 84px;
+  max-width: min(64vw, 540px);
+  white-space: normal;
+  text-align: center;
+  font-size: 10.5px;
+  line-height: 1.4;
+  padding: 5px 12px;
+}
+
+body.phone .run-timer {
+  top: 66px;
+}
+
+body.phone .score-card {
+  top: 52px;
+  width: min(330px, 42vw);
+  max-height: calc(100dvh - 64px);
+  overflow: hidden;
+  padding: 9px 11px 9px;
+  font-size: 11px;
+}
+
+body.phone .score-card .sc-value { font-size: 20px; }
+body.phone .score-card .sc-headline { margin: 2px 0 5px; }
+body.phone .score-card td { padding: 1px 0; }
+
+/* Lab as a full-height sheet; flight holds while it is open */
+body.phone .sandbox-drawer {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(400px, 64vw);
+  max-height: none;
+  height: 100dvh;
+  border-radius: 0;
+  border-width: 0 0 0 1px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  padding-right: max(14px, env(safe-area-inset-right));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 30;
+  box-shadow: -18px 0 40px rgba(0, 0, 0, 0.5);
+}
+
+body.phone .drawer-header {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  background: var(--panel-elevated);
+  margin: -10px -14px 10px;
+  padding: 10px 14px;
+}
+
+body.phone #drawer-close-btn {
+  min-height: 38px;
+  padding: 0 14px !important;
+}
+
+body.phone .seg-btn {
+  min-height: 38px;
+}
+
+body.phone .challenge-row .seg-btn {
+  min-height: 34px;
+}
+
+/* Hangar: compact, with Take Flight always in reach */
+body.phone .overlay-screen {
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+  align-items: flex-start;
+}
+
+body.phone .hangar-modal {
+  padding: 14px 16px 0;
+  border-radius: 10px 10px 0 0;
+}
+
+body.phone .hangar-header {
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+}
+
+body.phone .hangar-subtitle,
+body.phone .aircraft-desc,
+body.phone .mode-btn-sub {
+  display: none;
+}
+
+body.phone #hangar-title {
+  font-size: 20px;
+}
+
+body.phone .aircraft-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+body.phone .aircraft-card {
+  padding: 10px;
+  gap: 8px;
+}
+
+body.phone .spawn-grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+body.phone .mode-btn {
+  padding: 10px;
+  min-height: 48px;
+}
+
+body.phone .config-row {
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+body.phone .action-footer {
+  position: sticky;
+  bottom: 0;
+  margin: 12px -16px 0;
+  padding: 10px 16px max(10px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(11, 17, 24, 0.9), rgba(11, 17, 24, 0.99) 30%);
+  border-top: 1px solid var(--line-subtle);
+  flex-wrap: nowrap;
+}
+
+body.phone #github-releases-link,
+body.phone #download-offline-btn {
+  display: none;
+}
+
+body.phone .primary-launch-btn {
+  min-height: 48px;
+  padding: 0 30px;
+  font-size: 15px;
+}
+
+.phone-only { display: none; }
+body.phone .phone-only { display: inline; color: var(--hud-amber); }
+
+/* On a phone the score card and a banner would stack in the same strip: the card wins. */
+body.phone:has(#score-card:not(.hidden)) .center-banner { visibility: hidden; }

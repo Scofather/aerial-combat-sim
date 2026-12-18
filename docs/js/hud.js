@@ -99,7 +99,9 @@ export class AvionicsHUD {
     this.drawPitchHorizon(ctx, cx, cy, body, Math.min(w, h));
 
     // 5. Left & Right Primary Flight Tapes + Config Indicators
-    const hudRadius = Math.min(w * 0.28, 225);
+    // Phones: pull the speed / altitude boxes in from the thumb areas.
+    // On a phone the speed and altitude boxes must clear the thumb controls on both edges.
+    const hudRadius = state.isPhone ? Math.max(90, Math.min(cx - 290, 175)) : Math.min(w * 0.28, 225);
     this.drawPrimaryTapes(ctx, cx, cy, hudRadius, state, player, tel);
 
     // 5b. Landing aids: approach course & glideslope deviation, PAPI repeater, target speed
@@ -113,7 +115,8 @@ export class AvionicsHUD {
     }
 
     // 7. Archipelago Navigation Minimap (top-left below top bar so right side stays clear for Sandbox Lab drawer)
-    this.drawArchipelagoMap(ctx, 74, 118, 52, state);
+    if (state.isPhone) this.drawArchipelagoMap(ctx, 58, 100, 40, state);
+    else this.drawArchipelagoMap(ctx, 74, 118, 52, state);
 
     // 8. Advisory Warnings (STALL / GEAR UP ON APPROACH)
     let warnY = cy - 118;
@@ -126,7 +129,7 @@ export class AvionicsHUD {
     } else if (!body.onGround && !body.gearDown && tel.agl < 65 && tel.airspeed < 95 && body.velocity.y < -1.5) {
       ctx.font = '700 13px "JetBrains Mono", Consolas, monospace';
       ctx.fillStyle = HUD_AMBER;
-      ctx.fillText('CHECK LANDING GEAR [G]', cx, warnY);
+      ctx.fillText(state.touchVisible ? 'CHECK LANDING GEAR' : 'CHECK LANDING GEAR [G]', cx, warnY);
     }
 
     ctx.restore();
