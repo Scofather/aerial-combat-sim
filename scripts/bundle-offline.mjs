@@ -18,6 +18,8 @@ const moduleOrder = [
   'js/ai.js',
   'js/hud.js',
   'js/scoring.js',
+  'js/approach.js',
+  'js/input.js',
   'js/game.js'
 ];
 

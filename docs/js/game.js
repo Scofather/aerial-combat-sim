@@ -12,6 +12,8 @@ import { FlightAudio } from './audio.js';
 import { updateFormationWingman } from './ai.js';
 import { AvionicsHUD } from './hud.js';
 import { scoreLanding, stallSpeed, RingRun, Records, formatRunTime, formatDelta } from './scoring.js';
+import { APPROACHES, findApproach, approachSpeed, papiUnits, papiColors } from './approach.js';
+import { readGamepad, rampKeyAxis } from './input.js';
 
 const FIXED_DT = 1.0 / 60.0;
 
@@ -57,6 +59,16 @@ class FlightSandboxGame {
     this.nextRingIndex = 0;
     this.ringsCleared = 0;
     this.ringRun = new RingRun(this.rings.length);
+
+    // Landing aids: PAPI boxes for every approach (fixed), approach guidance (per frame)
+    this.papiSites = APPROACHES.map((a) => ({ approach: a, units: papiUnits(a, sampleTerrainHeight) }));
+    this.papiLights = [];
+    this.approachInfo = null;
+
+    // Gamepad (standard mapping); polled every frame
+    this.gamepadIndex = null;
+    this.gamepadPressed = new Set();
+    this.padInput = null;
     let storage = null;
     try { storage = window.localStorage; } catch (_) { /* storage blocked: records last this visit only */ }
     this.records = new Records(storage);
@@ -640,10 +652,7 @@ class FlightSandboxGame {
         if (e.code === 'KeyK') this.cycleSmokeColor();
         if (e.code === 'KeyR') this.recoverAttitude();
         if (e.code === 'KeyT') this.teleportToLocation('ringStart');
-        if (e.code === 'KeyH') {
-          this.hudVisible = !this.hudVisible;
-          this.showBanner(this.hudVisible ? 'HUD ENABLED' : 'CLEAN SCREENSHOT VIEW (HUD OFF)', 1300);
-        }
+        if (e.code === 'KeyH') this.toggleHud();
         if (e.code === 'KeyM') {
           this.mouseControlEnabled = !this.mouseControlEnabled;
           this.mouseStick.x = 0;
@@ -655,6 +664,19 @@ class FlightSandboxGame {
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+    });
+
+    window.addEventListener('gamepadconnected', (e) => {
+      if (this.gamepadIndex === null) this.gamepadIndex = e.gamepad.index;
+      this.showBanner('GAMEPAD CONNECTED — LEFT STICK FLY · RT/LT THROTTLE · A BRAKE', 2600);
+    });
+    window.addEventListener('gamepaddisconnected', (e) => {
+      if (this.gamepadIndex === e.gamepad.index) {
+        this.gamepadIndex = null;
+        this.padInput = null;
+        this.gamepadPressed = new Set();
+        this.showBanner('GAMEPAD DISCONNECTED', 1600);
+      }
     });
 
     this.glCanvas.addEventListener('mousemove', (e) => {
@@ -782,6 +804,75 @@ class FlightSandboxGame {
     this.bannerTimeout = setTimeout(() => el.classList.remove('visible'), durationMs);
   }
 
+  toggleHud() {
+    this.hudVisible = !this.hudVisible;
+    this.showBanner(this.hudVisible ? 'HUD ENABLED' : 'CLEAN SCREENSHOT VIEW (HUD OFF)', 1300);
+  }
+
+  /** Reads the active gamepad once per rendered frame: stick inputs for the physics step, button presses as actions. */
+  pollGamepad() {
+    const pads = (typeof navigator !== 'undefined' && navigator.getGamepads) ? navigator.getGamepads() : [];
+    let pad = this.gamepadIndex !== null ? pads[this.gamepadIndex] : null;
+    if (!pad) {
+      // Some browsers only list a pad after a button press and never fire gamepadconnected.
+      pad = Array.from(pads || []).find((p) => p && p.connected) || null;
+      this.gamepadIndex = pad ? pad.index : null;
+    }
+    if (!pad) {
+      this.padInput = null;
+      return;
+    }
+    const input = readGamepad(pad, this.gamepadPressed);
+    this.gamepadPressed = input.pressed;
+    this.padInput = input;
+
+    for (const action of input.actions) {
+      if (action === 'pause') {
+        if (this.inFlight) this.setPaused(!this.paused);
+        continue;
+      }
+      if (!this.inFlight || this.paused) continue;
+      if (action === 'flaps') this.cycleFlaps();
+      else if (action === 'gear') this.toggleLandingGear();
+      else if (action === 'camera') this.cycleCamera();
+      else if (action === 'smoke') this.cycleSmokeColor();
+      else if (action === 'level') this.recoverAttitude();
+      else if (action === 'lab') this.toggleLabDrawer();
+      else if (action === 'hud') this.toggleHud();
+      else if (action === 'ringRun') this.teleportToLocation('ringStart');
+    }
+  }
+
+  /** Approach guidance for the HUD and the colours of nearby PAPI lights, as seen from the cockpit. */
+  updateLandingAids() {
+    const body = this.player.body;
+    if (!this.inFlight) {
+      this.approachInfo = null;
+      this.papiLights = [];
+      return;
+    }
+    const info = body.onGround ? null : findApproach(body.position, body.velocity);
+    if (info) {
+      info.targetSpeedMs = approachSpeed(stallSpeed(body.spec, body.flaps01, body.telemetry.airDensity || 1.225));
+    }
+    this.approachInfo = info;
+
+    const eye = body.position;
+    const lights = [];
+    for (const site of this.papiSites) {
+      const a = site.approach;
+      const d = Math.hypot(eye.x - a.aim.x, eye.z - a.aim.z);
+      if (d > 16000) continue;
+      // Roughly constant on-screen size so the boxes stay readable from a long final.
+      const size = Math.max(2.4, d * 0.0042);
+      const white = papiColors(a, site.units, eye);
+      site.units.forEach((u, i) => {
+        lights.push({ pos: { x: u.x, y: u.y, z: u.z }, col: white[i] ? [1.0, 0.98, 0.92] : [1.0, 0.13, 0.1], size });
+      });
+    }
+    this.papiLights = lights;
+  }
+
   cycleCamera() {
     const modes = ['chase', 'cockpit', 'tactical', 'orbit'];
     const next = modes[(modes.indexOf(this.cameraMode) + 1) % modes.length];
@@ -827,6 +918,7 @@ class FlightSandboxGame {
     const dt = Math.min(0.1, (now - this.lastFrameTime) / 1000);
     this.lastFrameTime = now;
 
+    this.pollGamepad();
     if (!this.paused) {
       this.elapsedTime += dt;
       this.accumulator += dt;
@@ -835,6 +927,7 @@ class FlightSandboxGame {
         this.accumulator -= FIXED_DT;
       }
     }
+    this.updateLandingAids();
 
     this.updateCamera(dt);
     const viewProj = this.renderer.renderScene(this, this.elapsedTime);
@@ -904,14 +997,23 @@ class FlightSandboxGame {
       this.syncThrottleUI();
     }
 
-    // Wheel Brakes / Airbrake: B or Space or Touch Brake
-    const braking = this.keys.has('KeyB') || this.keys.has('Space') || this.touchBrakeHeld;
+    const pad = this.padInput;
+    if (pad && pad.throttleRate !== 0) {
+      p.throttle = Math.max(0.0, Math.min(1.0, p.throttle + pad.throttleRate * 0.5 * dt));
+      this.syncThrottleUI();
+    }
+
+    // Wheel Brakes / Airbrake: B or Space or Touch Brake (or gamepad A)
+    const braking = this.keys.has('KeyB') || this.keys.has('Space') || this.touchBrakeHeld || (pad && pad.brake);
     body.brakes01 = braking ? 1.0 : 0.0;
 
     // Pitch, Roll, Yaw
-    let pitch = 0;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitch += 1;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitch -= 1;
+    let pitchKeys = 0;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitchKeys += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitchKeys -= 1;
+    // Pitch keys build up while held (tap = small nudge, hold = full rate)
+    this.keyPitch = rampKeyAxis(this.keyPitch || 0, pitchKeys, dt);
+    let pitch = this.keyPitch;
 
     let roll = 0;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) roll += 1;
@@ -920,6 +1022,12 @@ class FlightSandboxGame {
     let yaw = 0;
     if (this.keys.has('KeyE')) yaw += 1;
     if (this.keys.has('KeyQ')) yaw -= 1;
+
+    if (pad) {
+      pitch = Math.max(-1, Math.min(1, pitch + pad.pitch));
+      roll = Math.max(-1, Math.min(1, roll + pad.roll));
+      yaw = Math.max(-1, Math.min(1, yaw + pad.yaw));
+    }
 
     // On ground, A/D also gently steer nosewheel so taxiing on runways is effortless!
     if (body.onGround && Math.abs(yaw) < 0.05 && Math.abs(roll) > 0.05) {

@@ -235,6 +235,14 @@ export function sampleCarrierDeck(x, z) {
   return { onDeck: false, height: -999, inArrestZone: false };
 }
 
+// Runway ends with an approach over them: dir is the side of the threshold the approach comes from.
+// The mountain strip is one-way (land northbound): its north end runs into the mountain.
+const APPROACH_CORRIDORS = [
+  { x: 0, thresholdZ: -880, dir: -1, elevation: 28 },
+  { x: 0, thresholdZ: 880, dir: 1, elevation: 28 },
+  { x: 0, thresholdZ: 8010, dir: -1, elevation: 920 }
+];
+
 /**
  * Deterministic procedural island archipelago terrain height function (in meters above sea level 0).
  */
@@ -291,7 +299,21 @@ export function sampleTerrainHeight(x, z) {
     }
   }
 
-  // 3. Keep open sea around the carrier and along its final-approach lane: without this, the
+  // 3. Approach corridors: off each runway end the ground stays under a 1.7 deg slope, well below the
+  //    3-3.5 deg glidepath. The airfield flattening stopped at the thresholds, so ridges rose straight
+  //    off both ends of the main runway and a normal approach flew into them.
+  for (let i = 0; i < APPROACH_CORRIDORS.length; i++) {
+    const c = APPROACH_CORRIDORS[i];
+    const dist = (z - c.thresholdZ) * c.dir;
+    if (dist <= 0 || dist > 4500) continue;
+    const lateral = Math.max(0, Math.min(1, (500 - Math.abs(x - c.x)) / 240));
+    const fade = Math.max(0, Math.min(1, (4500 - dist) / 1000));
+    const w = lateral * fade;
+    const cap = c.elevation + dist * 0.03;
+    if (w > 0 && h > cap) h -= w * (h - cap);
+  }
+
+  // 4. Keep open sea around the carrier and along its final-approach lane: without this, the
   //    neighbouring island's slope rises through the flight deck (the deck read as terrain and the
   //    arresting wires could never catch).
   const cv = SANDBOX_LOCATIONS.carrier;

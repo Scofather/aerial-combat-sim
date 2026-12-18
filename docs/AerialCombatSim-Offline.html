@@ -1597,6 +1597,14 @@ function sampleCarrierDeck(x, z) {
   return { onDeck: false, height: -999, inArrestZone: false };
 }
 
+// Runway ends with an approach over them: dir is the side of the threshold the approach comes from.
+// The mountain strip is one-way (land northbound): its north end runs into the mountain.
+const APPROACH_CORRIDORS = [
+  { x: 0, thresholdZ: -880, dir: -1, elevation: 28 },
+  { x: 0, thresholdZ: 880, dir: 1, elevation: 28 },
+  { x: 0, thresholdZ: 8010, dir: -1, elevation: 920 }
+];
+
 /**
  * Deterministic procedural island archipelago terrain height function (in meters above sea level 0).
  */
@@ -1653,7 +1661,21 @@ function sampleTerrainHeight(x, z) {
     }
   }
 
-  // 3. Keep open sea around the carrier and along its final-approach lane: without this, the
+  // 3. Approach corridors: off each runway end the ground stays under a 1.7 deg slope, well below the
+  //    3-3.5 deg glidepath. The airfield flattening stopped at the thresholds, so ridges rose straight
+  //    off both ends of the main runway and a normal approach flew into them.
+  for (let i = 0; i < APPROACH_CORRIDORS.length; i++) {
+    const c = APPROACH_CORRIDORS[i];
+    const dist = (z - c.thresholdZ) * c.dir;
+    if (dist <= 0 || dist > 4500) continue;
+    const lateral = Math.max(0, Math.min(1, (500 - Math.abs(x - c.x)) / 240));
+    const fade = Math.max(0, Math.min(1, (4500 - dist) / 1000));
+    const w = lateral * fade;
+    const cap = c.elevation + dist * 0.03;
+    if (w > 0 && h > cap) h -= w * (h - cap);
+  }
+
+  // 4. Keep open sea around the carrier and along its final-approach lane: without this, the
   //    neighbouring island's slope rises through the flight deck (the deck read as terrain and the
   //    arresting wires could never catch).
   const cv = SANDBOX_LOCATIONS.carrier;
@@ -3437,6 +3459,14 @@ class WebGLFlightRenderer {
       }
     }
 
+    // PAPI glideslope lights: on day and night, colour set per frame by game.updateLandingAids()
+    const papi = state.papiLights || [];
+    for (let i = 0; i < papi.length; i++) {
+      if (vCount + 6 >= this.maxFxVerts) break;
+      const pl = papi[i];
+      vCount = pushBillboard(vCount, pl.pos, pl.size, pl.col[0], pl.col[1], pl.col[2], 1.0);
+    }
+
     flushBatch(gl.TRIANGLES, vCount, true);
 
     gl.depthMask(true);
@@ -3750,6 +3780,18 @@ class SoftwareFlightRenderer {
         ctx.arc(sp.x, sp.y, rad, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    const papi = state.papiLights || [];
+    for (let i = 0; i < papi.length; i++) {
+      const pl = papi[i];
+      const sp = Mat4.projectToScreen(pl.pos, vp, w, h);
+      if (!sp.inFront || !sp.onScreen) continue;
+      const rad = Math.max(1.8, (pl.size * 480) / Math.max(30, sp.dist));
+      ctx.fillStyle = `rgb(${Math.round(pl.col[0] * 255)},${Math.round(pl.col[1] * 255)},${Math.round(pl.col[2] * 255)})`;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, rad, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     return this.viewProjMat;
@@ -4153,6 +4195,11 @@ class AvionicsHUD {
     const hudRadius = Math.min(w * 0.28, 225);
     this.drawPrimaryTapes(ctx, cx, cy, hudRadius, state, player, tel);
 
+    // 5b. Landing aids: approach course & glideslope deviation, PAPI repeater, target speed
+    if (state.approachInfo) {
+      this.drawApproachGuide(ctx, cx, cy, hudRadius, state.approachInfo, tel);
+    }
+
     // 6. 3D Airport, Carrier & Sky Ring Navigation Waypoint Markers
     if (state.waypointsVisible) {
       this.drawWaypoints(ctx, w, h, state, viewProj);
@@ -4175,6 +4222,82 @@ class AvionicsHUD {
       ctx.fillText('CHECK LANDING GEAR [G]', cx, warnY);
     }
 
+    ctx.restore();
+  }
+
+  /**
+   * ILS-style approach display. Glideslope scale right of centre (diamond = where the glideslope is:
+   * below centre means you are high), course scale below centre (diamond right = fly right).
+   * One dot = 0.35 deg of glideslope or 1.25 deg of course.
+   */
+  drawApproachGuide(ctx, cx, cy, offset, info, tel) {
+    const DOT = 14;
+    const clampDots = (v) => Math.max(-2.4, Math.min(2.4, v));
+    const gsX = Math.min(this.canvas.clientWidth - 150, cx + offset - 34);
+    // Below the aircraft in chase view, above the bottom panels
+    const locY = Math.min(cy + 150, this.canvas.clientHeight - 130);
+    const onGs = Math.abs(info.gsDeg) < 0.35;
+    const onLoc = Math.abs(info.locDeg) < 1.25;
+
+    ctx.save();
+    ctx.lineWidth = 1.4;
+
+    // Scales
+    ctx.strokeStyle = HUD_GREEN_DIM;
+    ctx.fillStyle = HUD_GREEN_DIM;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      if (i === 0) {
+        ctx.moveTo(gsX - 8, cy); ctx.lineTo(gsX + 8, cy);
+        ctx.moveTo(cx, locY - 8); ctx.lineTo(cx, locY + 8);
+        ctx.stroke();
+      } else {
+        ctx.arc(gsX, cy + i * DOT, 2.4, 0, Math.PI * 2);
+        ctx.arc(cx + i * DOT, locY, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    const diamond = (x, y, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 7); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 6, y);
+      ctx.closePath();
+      ctx.fill();
+    };
+    diamond(gsX, cy + clampDots(info.gsDeg / 0.35) * DOT, onGs ? HUD_GREEN : HUD_AMBER);
+    diamond(cx + clampDots(info.locDeg / 1.25) * DOT, locY, onLoc ? HUD_GREEN : HUD_AMBER);
+
+    ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = HUD_GREEN;
+    ctx.textAlign = 'center';
+    ctx.fillText('GS', gsX, cy - 2.4 * DOT - 6);
+
+    // Caption: approach, distance, height cue, PAPI repeater, target speed
+    const a = info.approach;
+    const km = Math.max(0, info.toThresholdM) / 1000;
+    const gsText = onGs ? 'ON SLOPE' : (info.gsDeg > 0 ? 'HIGH' : 'LOW');
+    ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+    ctx.fillText(`${a.label}  ${km.toFixed(1)} KM  ${a.glideDeg.toFixed(1)}°  ${gsText}`, cx, locY + 26);
+
+    // PAPI repeater: four boxes, white = high side
+    const papiY = locY + 40;
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i < info.papiWhite ? '#f4f1ea' : HUD_RED;
+      ctx.beginPath();
+      ctx.arc(cx - 21 + i * 14, papiY, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (info.targetSpeedMs) {
+      const tgtKt = info.targetSpeedMs * 1.94384;
+      const ktNow = tel.airspeed * 1.94384;
+      const ratio = ktNow / tgtKt;
+      ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = ratio > 1.15 ? HUD_AMBER : (ratio < 0.85 ? HUD_RED : HUD_GREEN);
+      const trend = ratio > 1.15 ? 'FAST' : (ratio < 0.85 ? 'SLOW' : 'ON SPEED');
+      ctx.fillText(`TGT ${Math.round(tgtKt)} KT · ${trend}`, cx, papiY + 20);
+    }
     ctx.restore();
   }
 
@@ -4724,8 +4847,224 @@ class Records {
 }
 
 
+// --- js/approach.js ---
+// Landing aids: approach guidance (localizer + glideslope) and PAPI glideslope lights for every
+// landing direction in the archipelago. Pure functions, no DOM: game.js feeds it the player's
+// position and velocity, hud.js draws the result, the renderers draw the PAPI lights.
+
+const DEG = Math.PI / 180;
+
+/**
+ * Every landing direction. `heading` is the unit direction of travel along the runway,
+ * `threshold` where the paved surface starts, `aim` the touchdown aim point (also where the PAPI
+ * sits), `glideDeg` the published glide angle. `papiSide` is the x offset sign that puts the PAPI
+ * on the pilot's left (facing +z the pilot's left is +x).
+ */
+const APPROACHES = [
+  {
+    id: 'rwy36', label: 'RWY 36', stripId: 'mainRunway',
+    heading: { x: 0, z: 1 }, threshold: { x: 0, z: -880 }, aim: { x: 0, z: -580 },
+    elevation: 28, halfWidth: 55, glideDeg: 3.0, papiSide: 1
+  },
+  {
+    id: 'rwy18', label: 'RWY 18', stripId: 'mainRunway',
+    heading: { x: 0, z: -1 }, threshold: { x: 0, z: 880 }, aim: { x: 0, z: 580 },
+    elevation: 28, halfWidth: 55, glideDeg: 3.0, papiSide: -1
+  },
+  {
+    // One-way strip: the north end runs into the mountain, so there is no southbound approach.
+    id: 'mtn01', label: 'MTN STRIP', stripId: 'mountainStrip',
+    heading: { x: 0, z: 1 }, threshold: { x: 0, z: 8010 }, aim: { x: 0, z: 8260 },
+    elevation: 920, halfWidth: 48, glideDeg: 3.5, papiSide: 1
+  },
+  {
+    // Aim at the middle of the arresting-wire zone (deck dz -145..-15).
+    id: 'cvn', label: 'CVN-78', stripId: 'carrier',
+    heading: { x: 0, z: 1 }, threshold: { x: 2450, z: 1735 }, aim: { x: 2450, z: 1820 },
+    elevation: 22, halfWidth: 42, glideDeg: 3.5, papiSide: 1
+  }
+];
+
+// The four PAPI light boxes switch from red to white at these offsets from the glide angle,
+// innermost box first. Two white + two red = on the glideslope.
+const PAPI_STEPS_DEG = [0.5, 0.17, -0.17, -0.5];
+
+/** Lateral offset of the PAPI boxes from the runway centreline, innermost first (metres). */
+function papiOffsets(approach) {
+  const first = approach.halfWidth + 8;
+  return [0, 1, 2, 3].map((i) => (first + i * 9) * approach.papiSide);
+}
+
+/**
+ * World positions of one approach's four PAPI boxes. `heightAt(x, z)` gives ground height;
+ * the boxes sit on whichever is higher, the ground or the field elevation (water around the carrier).
+ */
+function papiUnits(approach, heightAt = () => -Infinity) {
+  return papiOffsets(approach).map((dx, i) => {
+    const x = approach.aim.x + dx;
+    const z = approach.aim.z;
+    return { x, y: Math.max(approach.elevation, heightAt(x, z)) + 1.2, z, step: PAPI_STEPS_DEG[i] };
+  });
+}
+
+/** Elevation angle (deg) of `eye` seen from point `p`, plus the horizontal distance. */
+function elevationFrom(p, eye) {
+  const dist = Math.hypot(eye.x - p.x, eye.z - p.z);
+  return { deg: Math.atan2(eye.y - p.y, Math.max(1, dist)) / DEG, dist };
+}
+
+/** Colour of each PAPI box as seen from `eye`: true = white (high), false = red (low). */
+function papiColors(approach, units, eye) {
+  return units.map((u) => elevationFrom(u, eye).deg > approach.glideDeg + u.step);
+}
+
+/** White boxes seen from `eye`: 4 = well high, 2 = on slope, 0 = well low. */
+function papiWhiteCount(approach, eye) {
+  const units = papiUnits(approach);
+  return papiColors(approach, units, eye).filter(Boolean).length;
+}
+
+/**
+ * Picks the approach the aircraft is flying, if any, and returns guidance for it:
+ *  { approach, distanceM (to the aim point, horizontal), toThresholdM, locDeg (+ = aim point is
+ *    right of the aircraft's track line, i.e. fly right), gsDeg (+ = above the glideslope),
+ *    heightAboveFieldM, papiWhite }
+ * Null when no approach is set up: behind the runway, too far, too high, or not heading for it.
+ */
+function findApproach(position, velocity) {
+  const groundSpeed = Math.hypot(velocity.x, velocity.z);
+  let best = null;
+  for (const a of APPROACHES) {
+    const rx = position.x - a.aim.x;
+    const rz = position.z - a.aim.z;
+    // Distance before the aim point along the approach course (positive = on the approach side).
+    const along = -(rx * a.heading.x + rz * a.heading.z);
+    if (along < 120 || along > 14000) continue;
+    // Pilot's-right axis when facing along the heading is (-hz, hx) in x/z ... facing +z, right is -x.
+    const right = { x: -a.heading.z, z: a.heading.x };
+    const cross = rx * -right.x + rz * -right.z; // + = aircraft is left of the centreline
+    const locDeg = Math.atan2(cross, along) / DEG;
+    if (Math.abs(locDeg) > 14) continue;
+    const heightAboveField = position.y - a.elevation;
+    if (heightAboveField < -5 || heightAboveField > 1500) continue;
+    if (groundSpeed > 5) {
+      const trackDot = (velocity.x * a.heading.x + velocity.z * a.heading.z) / groundSpeed;
+      if (trackDot < Math.cos(50 * DEG)) continue;
+    }
+    const pathDeg = Math.atan2(heightAboveField, along) / DEG;
+    const score = along + Math.abs(locDeg) * 400; // nearest, best-aligned approach wins
+    if (!best || score < best.score) {
+      best = {
+        score,
+        approach: a,
+        distanceM: along,
+        toThresholdM: along - Math.abs((a.aim.x - a.threshold.x) * a.heading.x + (a.aim.z - a.threshold.z) * a.heading.z),
+        locDeg,
+        gsDeg: pathDeg - a.glideDeg,
+        heightAboveFieldM: heightAboveField,
+        papiWhite: papiWhiteCount(a, position)
+      };
+    }
+  }
+  if (best) delete best.score;
+  return best;
+}
+
+/** Target final-approach speed: 1.3 x stall speed (m/s), the middle of the landing score's band. */
+function approachSpeed(stallSpeedMs) {
+  return stallSpeedMs * 1.3;
+}
+
+
+// --- js/input.js ---
+// Gamepad support (browser Gamepad API, "standard" mapping: Xbox / PlayStation / most USB pads).
+// readGamepad() is pure: it turns one pad snapshot into flight inputs and button presses, so it can
+// be unit tested with plain objects.
+const GAMEPAD_DEADZONE = 0.12;
+
+/**
+ * Finer keyboard control: a held key's input starts at `start` and builds to full deflection at
+ * `rate` per second (default 0.25 -> 1.0 in 0.6 s). A tap is a small nudge (for the flare), a long
+ * hold still gives full rate. Release or reversal snaps back so the response never lags.
+ *  current: last output, target: -1, 0 or +1 from the keys.
+ */
+function rampKeyAxis(current, target, dt, { start = 0.25, rate = 1.25 } = {}) {
+  if (target === 0) return 0;
+  const sign = Math.sign(target);
+  const mag = Math.sign(current) === sign ? Math.abs(current) : 0;
+  const next = mag === 0 ? start : Math.min(1, mag + rate * dt);
+  return sign * next;
+}
+
+// Standard-mapping button indices -> game actions fired on press.
+const GAMEPAD_BUTTON_ACTIONS = {
+  1: 'flaps',        // B / Circle
+  2: 'gear',         // X / Square
+  3: 'camera',       // Y / Triangle
+  4: 'smoke',        // LB / L1
+  5: 'level',        // RB / R1
+  8: 'lab',          // Back / View / Share
+  9: 'pause',        // Start / Menu / Options
+  10: 'hud',         // left stick click
+  12: 'ringRun'      // d-pad up
+};
+const BRAKE_BUTTON = 0;    // A / Cross (held)
+const THROTTLE_UP = 7;     // RT / R2 (analog)
+const THROTTLE_DOWN = 6;   // LT / L2 (analog)
+
+/**
+ * Deadzone, rescaled so the output still reaches 1, then a gentle expo curve: half linear, half
+ * cubic. Small stick movements give fine control (the flare); full deflection is still full rate.
+ */
+function shapeAxis(v, deadzone = GAMEPAD_DEADZONE) {
+  const a = Math.abs(v);
+  if (!Number.isFinite(v) || a <= deadzone) return 0;
+  const n = Math.min(1, (a - deadzone) / (1 - deadzone));
+  return Math.sign(v) * (0.5 * n + 0.5 * n * n * n);
+}
+
+function buttonValue(b) {
+  if (!b) return 0;
+  if (typeof b === 'number') return b;
+  return typeof b.value === 'number' && b.value > 0 ? b.value : (b.pressed ? 1 : 0);
+}
+
+/**
+ * Reads one Gamepad snapshot. `prevPressed` is the Set of button indices held on the last read
+ * (pass the returned `pressed` back next time). Returns:
+ *  { pitch, roll, yaw  (-1..1, same signs as the keyboard: pitch +1 = nose up),
+ *    throttleRate (-1..1: RT minus LT), brake (bool), actions (names pressed since last read),
+ *    pressed (Set) }
+ */
+function readGamepad(pad, prevPressed = new Set(), { invertPitch = false } = {}) {
+  const axes = pad && pad.axes ? pad.axes : [];
+  const buttons = pad && pad.buttons ? pad.buttons : [];
+  // Left stick: roll (x) and pitch (y; stick pulled back = +y = nose up).
+  const roll = shapeAxis(axes[0] || 0);
+  let pitch = shapeAxis(axes[1] || 0);
+  if (invertPitch) pitch = -pitch;
+  // Right stick x: rudder.
+  const yaw = shapeAxis(axes[2] || 0);
+
+  const throttleRate = buttonValue(buttons[THROTTLE_UP]) - buttonValue(buttons[THROTTLE_DOWN]);
+  const brake = buttonValue(buttons[BRAKE_BUTTON]) > 0.5;
+
+  const pressed = new Set();
+  const actions = [];
+  for (let i = 0; i < buttons.length; i++) {
+    if (buttonValue(buttons[i]) > 0.5) {
+      pressed.add(i);
+      if (!prevPressed.has(i) && GAMEPAD_BUTTON_ACTIONS[i]) actions.push(GAMEPAD_BUTTON_ACTIONS[i]);
+    }
+  }
+  return { pitch, roll, yaw, throttleRate: Math.abs(throttleRate) < 0.05 ? 0 : throttleRate, brake, actions, pressed };
+}
+
+
 // --- js/game.js ---
 // Archipelago Flight Sandbox — Main 60 Hz Simulation Loop, Sandbox Flight Lab, Landings, Sky Rings & Controls
+
+
 
 
 
@@ -4777,6 +5116,16 @@ class FlightSandboxGame {
     this.nextRingIndex = 0;
     this.ringsCleared = 0;
     this.ringRun = new RingRun(this.rings.length);
+
+    // Landing aids: PAPI boxes for every approach (fixed), approach guidance (per frame)
+    this.papiSites = APPROACHES.map((a) => ({ approach: a, units: papiUnits(a, sampleTerrainHeight) }));
+    this.papiLights = [];
+    this.approachInfo = null;
+
+    // Gamepad (standard mapping); polled every frame
+    this.gamepadIndex = null;
+    this.gamepadPressed = new Set();
+    this.padInput = null;
     let storage = null;
     try { storage = window.localStorage; } catch (_) { /* storage blocked: records last this visit only */ }
     this.records = new Records(storage);
@@ -5360,10 +5709,7 @@ class FlightSandboxGame {
         if (e.code === 'KeyK') this.cycleSmokeColor();
         if (e.code === 'KeyR') this.recoverAttitude();
         if (e.code === 'KeyT') this.teleportToLocation('ringStart');
-        if (e.code === 'KeyH') {
-          this.hudVisible = !this.hudVisible;
-          this.showBanner(this.hudVisible ? 'HUD ENABLED' : 'CLEAN SCREENSHOT VIEW (HUD OFF)', 1300);
-        }
+        if (e.code === 'KeyH') this.toggleHud();
         if (e.code === 'KeyM') {
           this.mouseControlEnabled = !this.mouseControlEnabled;
           this.mouseStick.x = 0;
@@ -5375,6 +5721,19 @@ class FlightSandboxGame {
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+    });
+
+    window.addEventListener('gamepadconnected', (e) => {
+      if (this.gamepadIndex === null) this.gamepadIndex = e.gamepad.index;
+      this.showBanner('GAMEPAD CONNECTED — LEFT STICK FLY · RT/LT THROTTLE · A BRAKE', 2600);
+    });
+    window.addEventListener('gamepaddisconnected', (e) => {
+      if (this.gamepadIndex === e.gamepad.index) {
+        this.gamepadIndex = null;
+        this.padInput = null;
+        this.gamepadPressed = new Set();
+        this.showBanner('GAMEPAD DISCONNECTED', 1600);
+      }
     });
 
     this.glCanvas.addEventListener('mousemove', (e) => {
@@ -5502,6 +5861,75 @@ class FlightSandboxGame {
     this.bannerTimeout = setTimeout(() => el.classList.remove('visible'), durationMs);
   }
 
+  toggleHud() {
+    this.hudVisible = !this.hudVisible;
+    this.showBanner(this.hudVisible ? 'HUD ENABLED' : 'CLEAN SCREENSHOT VIEW (HUD OFF)', 1300);
+  }
+
+  /** Reads the active gamepad once per rendered frame: stick inputs for the physics step, button presses as actions. */
+  pollGamepad() {
+    const pads = (typeof navigator !== 'undefined' && navigator.getGamepads) ? navigator.getGamepads() : [];
+    let pad = this.gamepadIndex !== null ? pads[this.gamepadIndex] : null;
+    if (!pad) {
+      // Some browsers only list a pad after a button press and never fire gamepadconnected.
+      pad = Array.from(pads || []).find((p) => p && p.connected) || null;
+      this.gamepadIndex = pad ? pad.index : null;
+    }
+    if (!pad) {
+      this.padInput = null;
+      return;
+    }
+    const input = readGamepad(pad, this.gamepadPressed);
+    this.gamepadPressed = input.pressed;
+    this.padInput = input;
+
+    for (const action of input.actions) {
+      if (action === 'pause') {
+        if (this.inFlight) this.setPaused(!this.paused);
+        continue;
+      }
+      if (!this.inFlight || this.paused) continue;
+      if (action === 'flaps') this.cycleFlaps();
+      else if (action === 'gear') this.toggleLandingGear();
+      else if (action === 'camera') this.cycleCamera();
+      else if (action === 'smoke') this.cycleSmokeColor();
+      else if (action === 'level') this.recoverAttitude();
+      else if (action === 'lab') this.toggleLabDrawer();
+      else if (action === 'hud') this.toggleHud();
+      else if (action === 'ringRun') this.teleportToLocation('ringStart');
+    }
+  }
+
+  /** Approach guidance for the HUD and the colours of nearby PAPI lights, as seen from the cockpit. */
+  updateLandingAids() {
+    const body = this.player.body;
+    if (!this.inFlight) {
+      this.approachInfo = null;
+      this.papiLights = [];
+      return;
+    }
+    const info = body.onGround ? null : findApproach(body.position, body.velocity);
+    if (info) {
+      info.targetSpeedMs = approachSpeed(stallSpeed(body.spec, body.flaps01, body.telemetry.airDensity || 1.225));
+    }
+    this.approachInfo = info;
+
+    const eye = body.position;
+    const lights = [];
+    for (const site of this.papiSites) {
+      const a = site.approach;
+      const d = Math.hypot(eye.x - a.aim.x, eye.z - a.aim.z);
+      if (d > 16000) continue;
+      // Roughly constant on-screen size so the boxes stay readable from a long final.
+      const size = Math.max(2.4, d * 0.0042);
+      const white = papiColors(a, site.units, eye);
+      site.units.forEach((u, i) => {
+        lights.push({ pos: { x: u.x, y: u.y, z: u.z }, col: white[i] ? [1.0, 0.98, 0.92] : [1.0, 0.13, 0.1], size });
+      });
+    }
+    this.papiLights = lights;
+  }
+
   cycleCamera() {
     const modes = ['chase', 'cockpit', 'tactical', 'orbit'];
     const next = modes[(modes.indexOf(this.cameraMode) + 1) % modes.length];
@@ -5547,6 +5975,7 @@ class FlightSandboxGame {
     const dt = Math.min(0.1, (now - this.lastFrameTime) / 1000);
     this.lastFrameTime = now;
 
+    this.pollGamepad();
     if (!this.paused) {
       this.elapsedTime += dt;
       this.accumulator += dt;
@@ -5555,6 +5984,7 @@ class FlightSandboxGame {
         this.accumulator -= FIXED_DT;
       }
     }
+    this.updateLandingAids();
 
     this.updateCamera(dt);
     const viewProj = this.renderer.renderScene(this, this.elapsedTime);
@@ -5624,14 +6054,23 @@ class FlightSandboxGame {
       this.syncThrottleUI();
     }
 
-    // Wheel Brakes / Airbrake: B or Space or Touch Brake
-    const braking = this.keys.has('KeyB') || this.keys.has('Space') || this.touchBrakeHeld;
+    const pad = this.padInput;
+    if (pad && pad.throttleRate !== 0) {
+      p.throttle = Math.max(0.0, Math.min(1.0, p.throttle + pad.throttleRate * 0.5 * dt));
+      this.syncThrottleUI();
+    }
+
+    // Wheel Brakes / Airbrake: B or Space or Touch Brake (or gamepad A)
+    const braking = this.keys.has('KeyB') || this.keys.has('Space') || this.touchBrakeHeld || (pad && pad.brake);
     body.brakes01 = braking ? 1.0 : 0.0;
 
     // Pitch, Roll, Yaw
-    let pitch = 0;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitch += 1;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitch -= 1;
+    let pitchKeys = 0;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitchKeys += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitchKeys -= 1;
+    // Pitch keys build up while held (tap = small nudge, hold = full rate)
+    this.keyPitch = rampKeyAxis(this.keyPitch || 0, pitchKeys, dt);
+    let pitch = this.keyPitch;
 
     let roll = 0;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) roll += 1;
@@ -5640,6 +6079,12 @@ class FlightSandboxGame {
     let yaw = 0;
     if (this.keys.has('KeyE')) yaw += 1;
     if (this.keys.has('KeyQ')) yaw -= 1;
+
+    if (pad) {
+      pitch = Math.max(-1, Math.min(1, pitch + pad.pitch));
+      roll = Math.max(-1, Math.min(1, roll + pad.roll));
+      yaw = Math.max(-1, Math.min(1, yaw + pad.yaw));
+    }
 
     // On ground, A/D also gently steer nosewheel so taxiing on runways is effortless!
     if (body.onGround && Math.abs(yaw) < 0.05 && Math.abs(roll) > 0.05) {

@@ -23,7 +23,7 @@ An open-world **3D Sandbox Flying Game** (WebGL + automatic Software 3D fallback
 ### 2. Airports, Bush Strips & Naval Aircraft Carrier
 - **Emerald Bay Runway 36:** 1,800 m coastal asphalt runway with hangars, control tower, and dusk/night approach lighting.
 - **CVN-78 Offshore Naval Carrier:** Full 3D angled flight deck with steam-catapult launch boost, arresting wires for tailhook landings, and one-click *Carrier Final Approach* practice teleport.
-- **North Peak Mountain Bush Strip (920 m):** High-elevation gravel plateau nestled among sunlit mountain thermal columns.
+- **North Peak Mountain Bush Strip (920 m):** High-elevation gravel plateau nestled among sunlit mountain thermal columns. One-way: land northbound, the far end runs into the mountain.
 
 ### 3. Live In-Flight Sandbox Lab (`Tab`)
 Customize the world and physics in real time without pausing your flight:
@@ -38,13 +38,18 @@ Customize the world and physics in real time without pausing your flight:
 - **Timed ring runs (`T`):** lines you up 900 m before gate 1 of the Sky Rings course. The clock starts at gate 1, gates must be flown in order, and each gate shows your split against your best run. Personal bests are saved per aircraft; runs flown with gravity or thrust changed in the Lab are timed but not recorded.
 - Records live in the browser's `localStorage`.
 
+### 5. Landing Aids
+- **PAPI glideslope lights** beside the touchdown zone of every runway and on the carrier's port side: two white + two red = on the glidepath, more white = high, more red = low. Visible day and night.
+- **HUD approach guide** appears when you are lined up with a runway or the carrier within 14 km: glideslope diamond (right of centre; below centre = you are high), course diamond (below centre; diamond right = fly right), distance to the threshold, a PAPI repeater and the target approach speed for your current flaps (1.3× stall).
+- Glidepaths: 3.0° to the main runway (both directions), 3.5° to the mountain strip and the carrier.
+
 ---
 
 ## Controls
 
 | Action | Desktop Keyboard / Mouse | Mobile / Tablet Touch |
 | :--- | :--- | :--- |
-| **Pitch Up / Down** | `S` / `W` or `↓` / `↑` | Left Virtual Stick (Vertical) |
+| **Pitch Up / Down** | `S` / `W` or `↓` / `↑` (tap = small nudge, hold builds to full rate in 0.6 s) | Left Virtual Stick (Vertical) |
 | **Roll Left / Right** | `A` / `D` or `←` / `→` | Left Virtual Stick (Horizontal) |
 | **Rudder / Nosewheel** | `Q` / `E` | Auto-coordinated ground steering |
 | **Throttle / Afterburner** | `Shift` (Up) / `Ctrl` (Down) or Mouse Wheel | Throttle Bar Slider |
@@ -58,6 +63,19 @@ Customize the world and physics in real time without pausing your flight:
 | **Cycle Camera / Hide HUD** | `V` (Chase, Cockpit, Wide, Cinematic) / `H` | `CAM` Top Button |
 | **Toggle Mouse Yoke** | `M` | — |
 | **Hangar & Download Menu** | `Esc` or `P` | `HANGAR` Top Button |
+
+**Gamepad** (Xbox, PlayStation and most USB pads; press any button if it isn't detected):
+
+| Action | Gamepad |
+| :--- | :--- |
+| Pitch / Roll | Left stick (pull back = nose up) |
+| Rudder | Right stick left / right |
+| Throttle up / down | `RT` / `LT` (analog) |
+| Brakes | `A` / Cross (hold) |
+| Flaps / Gear | `B` / Circle, `X` / Square |
+| Camera / Smoke / Level wings | `Y` / Triangle, `LB` / L1, `RB` / R1 |
+| Sandbox Lab / Pause | `Back` / View, `Start` / Menu |
+| HUD / Timed ring run | Left stick click, D-pad up |
 
 ---
 

@@ -102,6 +102,11 @@ export class AvionicsHUD {
     const hudRadius = Math.min(w * 0.28, 225);
     this.drawPrimaryTapes(ctx, cx, cy, hudRadius, state, player, tel);
 
+    // 5b. Landing aids: approach course & glideslope deviation, PAPI repeater, target speed
+    if (state.approachInfo) {
+      this.drawApproachGuide(ctx, cx, cy, hudRadius, state.approachInfo, tel);
+    }
+
     // 6. 3D Airport, Carrier & Sky Ring Navigation Waypoint Markers
     if (state.waypointsVisible) {
       this.drawWaypoints(ctx, w, h, state, viewProj);
@@ -124,6 +129,82 @@ export class AvionicsHUD {
       ctx.fillText('CHECK LANDING GEAR [G]', cx, warnY);
     }
 
+    ctx.restore();
+  }
+
+  /**
+   * ILS-style approach display. Glideslope scale right of centre (diamond = where the glideslope is:
+   * below centre means you are high), course scale below centre (diamond right = fly right).
+   * One dot = 0.35 deg of glideslope or 1.25 deg of course.
+   */
+  drawApproachGuide(ctx, cx, cy, offset, info, tel) {
+    const DOT = 14;
+    const clampDots = (v) => Math.max(-2.4, Math.min(2.4, v));
+    const gsX = Math.min(this.canvas.clientWidth - 150, cx + offset - 34);
+    // Below the aircraft in chase view, above the bottom panels
+    const locY = Math.min(cy + 150, this.canvas.clientHeight - 130);
+    const onGs = Math.abs(info.gsDeg) < 0.35;
+    const onLoc = Math.abs(info.locDeg) < 1.25;
+
+    ctx.save();
+    ctx.lineWidth = 1.4;
+
+    // Scales
+    ctx.strokeStyle = HUD_GREEN_DIM;
+    ctx.fillStyle = HUD_GREEN_DIM;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      if (i === 0) {
+        ctx.moveTo(gsX - 8, cy); ctx.lineTo(gsX + 8, cy);
+        ctx.moveTo(cx, locY - 8); ctx.lineTo(cx, locY + 8);
+        ctx.stroke();
+      } else {
+        ctx.arc(gsX, cy + i * DOT, 2.4, 0, Math.PI * 2);
+        ctx.arc(cx + i * DOT, locY, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    const diamond = (x, y, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 7); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 7); ctx.lineTo(x - 6, y);
+      ctx.closePath();
+      ctx.fill();
+    };
+    diamond(gsX, cy + clampDots(info.gsDeg / 0.35) * DOT, onGs ? HUD_GREEN : HUD_AMBER);
+    diamond(cx + clampDots(info.locDeg / 1.25) * DOT, locY, onLoc ? HUD_GREEN : HUD_AMBER);
+
+    ctx.font = '600 9px "JetBrains Mono", Consolas, monospace';
+    ctx.fillStyle = HUD_GREEN;
+    ctx.textAlign = 'center';
+    ctx.fillText('GS', gsX, cy - 2.4 * DOT - 6);
+
+    // Caption: approach, distance, height cue, PAPI repeater, target speed
+    const a = info.approach;
+    const km = Math.max(0, info.toThresholdM) / 1000;
+    const gsText = onGs ? 'ON SLOPE' : (info.gsDeg > 0 ? 'HIGH' : 'LOW');
+    ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+    ctx.fillText(`${a.label}  ${km.toFixed(1)} KM  ${a.glideDeg.toFixed(1)}°  ${gsText}`, cx, locY + 26);
+
+    // PAPI repeater: four boxes, white = high side
+    const papiY = locY + 40;
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = i < info.papiWhite ? '#f4f1ea' : HUD_RED;
+      ctx.beginPath();
+      ctx.arc(cx - 21 + i * 14, papiY, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (info.targetSpeedMs) {
+      const tgtKt = info.targetSpeedMs * 1.94384;
+      const ktNow = tel.airspeed * 1.94384;
+      const ratio = ktNow / tgtKt;
+      ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = ratio > 1.15 ? HUD_AMBER : (ratio < 0.85 ? HUD_RED : HUD_GREEN);
+      const trend = ratio > 1.15 ? 'FAST' : (ratio < 0.85 ? 'SLOW' : 'ON SPEED');
+      ctx.fillText(`TGT ${Math.round(tgtKt)} KT · ${trend}`, cx, papiY + 20);
+    }
     ctx.restore();
   }
 
