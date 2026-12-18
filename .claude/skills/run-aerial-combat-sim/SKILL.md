@@ -61,6 +61,9 @@ roll, `KeyQ`/`KeyE` rudder, `ShiftLeft`/`ControlLeft` throttle, `KeyG` gear, `Ke
 
 Landing scores and ring-run times are in `docs/js/scoring.js` (unit tests: `node --test tests/*.test.mjs`);
 records persist in `localStorage` (`game.records.data`; `eval localStorage.clear()` resets them).
+Landing aids: `game.approachInfo` (null unless lined up on an approach) and `game.papiLights`
+(`docs/js/approach.js`). Gamepad input is `docs/js/input.js`; headless Chromium has no pad, so fake one:
+`eval navigator.getGamepads=()=>[{index:0,connected:true,axes:[0.6,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))}]`.
 
 For step-by-step work, run it in tmux and poll for the `ok>` marker:
 

@@ -656,6 +656,14 @@ class WebGLFlightRenderer {
       }
     }
 
+    // PAPI glideslope lights: on day and night, colour set per frame by game.updateLandingAids()
+    const papi = state.papiLights || [];
+    for (let i = 0; i < papi.length; i++) {
+      if (vCount + 6 >= this.maxFxVerts) break;
+      const pl = papi[i];
+      vCount = pushBillboard(vCount, pl.pos, pl.size, pl.col[0], pl.col[1], pl.col[2], 1.0);
+    }
+
     flushBatch(gl.TRIANGLES, vCount, true);
 
     gl.depthMask(true);
@@ -969,6 +977,18 @@ class SoftwareFlightRenderer {
         ctx.arc(sp.x, sp.y, rad, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+
+    const papi = state.papiLights || [];
+    for (let i = 0; i < papi.length; i++) {
+      const pl = papi[i];
+      const sp = Mat4.projectToScreen(pl.pos, vp, w, h);
+      if (!sp.inFront || !sp.onScreen) continue;
+      const rad = Math.max(1.8, (pl.size * 480) / Math.max(30, sp.dist));
+      ctx.fillStyle = `rgb(${Math.round(pl.col[0] * 255)},${Math.round(pl.col[1] * 255)},${Math.round(pl.col[2] * 255)})`;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, rad, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     return this.viewProjMat;
