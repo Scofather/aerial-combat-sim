@@ -149,8 +149,8 @@ attribute vec3 aColor;
 
 uniform mat4 uViewProj;
 uniform mat4 uModel;
-uniform float uIsOcean;
-uniform float uTime;
+uniform mediump float uIsOcean;
+uniform mediump float uTime;
 
 varying vec3 vWorldPos;
 varying vec3 vNormal;

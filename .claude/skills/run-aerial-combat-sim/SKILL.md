@@ -104,14 +104,17 @@ only serves files; use the driver.
 
 ## Gotchas
 
-- **The game renders with the slow software renderer here, not WebGL.** Headless Chromium has
-  working WebGL, but the game's lit shader fails to link: `uIsOcean` and `uTime` are declared at
-  default (high) precision in `LIT_VS` and as `mediump` in `LIT_FS` (`docs/js/renderer.js`). Strict
-  drivers reject that. The game then logs a **console warning**, not an error, and falls back to
-  `SoftwareFlightRenderer`. `state` shows which renderer is running and `errors` shows the
-  warning. Declaring both as `uniform mediump float` in `LIT_VS` makes
-  `WebGLFlightRenderer` run here (verified on a copy). The same fallback likely hits real players
-  on strict mobile GPUs.
+- **Headless Chromium runs the real WebGL renderer** (SwiftShader, via the driver's launch flags);
+  `state` shows `"renderer":"WebGLFlightRenderer"`. If it ever shows `SoftwareFlightRenderer`, the
+  WebGL setup threw: `errors` shows the cause as a `[warning] WebGL unavailable, switching to
+  Software 3D Renderer: ...` line. The game logs it as a warning, not an error. Strict drivers
+  reject shader uniforms whose precision differs between `LIT_VS` and `LIT_FS` in
+  `docs/js/renderer.js`, so declare any uniform shared by both as `mediump` in `LIT_VS`.
+- **`errors` also shows `GL Driver Message ... GPU stall due to ReadPixels` warnings.** They come
+  from taking screenshots, not from the game; ignore them.
+- **Smoke puffs render as translucent squares under WebGL.** `FX_FS` has no round fade, so each
+  billboard is a flat quad. The software renderer draws round puffs. Don't mistake it for a
+  screenshot glitch.
 - **The Sandbox Lab drawer opens on every launch** and covers the right third of the view. Send
   `key Tab` after `launch` for a clean screenshot.
 - **Holding pitch-up during takeoff flips the jet.** `hold KeyS 2500` at 215 kt put the ModernJet
@@ -127,5 +130,5 @@ only serves files; use the driver.
 
 - **`Error: listen EADDRINUSE 127.0.0.1:8123`**: another driver is still running. `quit` it or pass
   `--port 8124`.
-- **`renderer: "SoftwareFlightRenderer"` and the screenshot has a flat sky, no clouds**: that's the
-  shader precision bug above, not a missing GPU.
+- **`renderer: "SoftwareFlightRenderer"` and the screenshot has a flat sky, no clouds**: WebGL setup
+  failed. Run `errors` to see the shader compile or link message.
