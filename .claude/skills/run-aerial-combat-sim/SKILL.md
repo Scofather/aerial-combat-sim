@@ -60,8 +60,13 @@ roll, `KeyQ`/`KeyE` rudder, `ShiftLeft`/`ControlLeft` throttle, `KeyG` gear, `Ke
 `KeyH` HUD, `KeyT` timed ring run start, `KeyC` retry challenge, `Escape` pause and hangar.
 
 Challenges are defined in `docs/js/challenges.js`. Start one with `eval game.startChallenge('greaser')`
-(ids: `greaser`, `mountainSpot`, `carrierTrap`, `deadStick`, `ringSprint`). The result card is
-`#score-card`; records are in `game.records.data.challenges`. Control settings are `game.controls`.
+(ids: `greaser`, `mountainSpot`, `carrierTrap`, `deadStick`, `ringSprint`, `crosswind`, `gustyTrap`,
+`mountainWind`, `fogFinal`). The result card is `#score-card`; records are in
+`game.records.data.challenges`. Control settings are `game.controls`. Challenge weather is applied to
+`game.env` (`windSpeed`, `windDirDeg`, `turbulence`, `visibilityM`) and restored afterwards.
+Ghosts (`docs/js/ghost.js`): saved ones are in `game.ghosts.data` (keys `ring:<specId>`,
+`challenge:<id>`), the attempt being recorded is `game.ghostRun`, the drawn pose is `game.ghost`.
+`game.ghostRun.playback` can be replaced with an offset copy to see the ghost beside you.
 
 Landing scores and ring-run times are in `docs/js/scoring.js` (unit tests: `node --test tests/*.test.mjs`);
 records persist in `localStorage` (`game.records.data`; `eval localStorage.clear()` resets them).

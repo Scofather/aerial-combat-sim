@@ -205,6 +205,17 @@ export class AvionicsHUD {
       const trend = ratio > 1.15 ? 'FAST' : (ratio < 0.85 ? 'SLOW' : 'ON SPEED');
       ctx.fillText(`TGT ${Math.round(tgtKt)} KT · ${trend}`, cx, papiY + 20);
     }
+
+    // Wind relative to the runway: head/tail and crosswind (arrow shows which way it pushes you)
+    if (info.wind) {
+      const headKt = Math.round(info.wind.headwind * 1.94384);
+      const crossKt = Math.round(Math.abs(info.wind.crossFromRight) * 1.94384);
+      const parts = [headKt >= 0 ? `HEAD ${headKt}` : `TAIL ${-headKt}`];
+      if (crossKt >= 1) parts.push(`X ${crossKt} ${info.wind.crossFromRight > 0 ? '◀' : '▶'}`);
+      ctx.font = '700 11px "JetBrains Mono", Consolas, monospace';
+      ctx.fillStyle = crossKt >= 15 || headKt <= -5 ? HUD_AMBER : HUD_GREEN;
+      ctx.fillText(`WIND ${parts.join(' · ')} KT`, cx, papiY + (info.targetSpeedMs ? 36 : 20));
+    }
     ctx.restore();
   }
 
@@ -446,6 +457,21 @@ export class AvionicsHUD {
       ctx.fillStyle = loc.id === 'carrier' ? HUD_CYAN : HUD_GREEN_DIM;
       const dStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)}km` : `${Math.round(dist)}m`;
       ctx.fillText(`${loc.shortCode} ${dStr}`, scr.x, scr.y - 11);
+    }
+
+    // Ghost replay: easy to lose against terrain or cloud once it is more than a few lengths away
+    if (state.ghost) {
+      const dist = Vec3.distance(pPos, state.ghost.position);
+      const scr = Mat4.projectToScreen(state.ghost.position, viewProj, w, h);
+      if (dist > 60 && scr.inFront && scr.onScreen) {
+        ctx.strokeStyle = 'rgba(170, 205, 255, 0.85)';
+        ctx.fillStyle = 'rgba(170, 205, 255, 0.85)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(scr.x, scr.y, 9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillText(`GHOST ${dist >= 1000 ? `${(dist / 1000).toFixed(1)}km` : `${Math.round(dist)}m`}`, scr.x, scr.y - 14);
+      }
     }
 
     // Highlight Next Active Sky Ring

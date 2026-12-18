@@ -42,9 +42,10 @@ Customize the world and physics in real time without pausing your flight:
 - **PAPI glideslope lights** beside the touchdown zone of every runway and on the carrier's port side: two white + two red = on the glidepath, more white = high, more red = low. Visible day and night.
 - **HUD approach guide** appears when you are lined up with a runway or the carrier within 14 km: glideslope diamond (right of centre; below centre = you are high), course diamond (below centre; diamond right = fly right), distance to the threshold, a PAPI repeater and the target approach speed for your current flaps (1.3× stall).
 - Glidepaths: 3.0° to the main runway (both directions), 3.5° to the mountain strip and the carrier.
+- **Wind line:** the approach guide also shows the head- or tailwind and the crosswind for that runway in knots (`◀` / `▶` = the way it pushes you); amber at 15 kt of crosswind or 5 kt of tailwind.
 
 ### 6. Challenges (Sandbox Lab → Challenges)
-Five set pieces, each with its own aircraft and start, worth up to three stars:
+Nine set pieces, each with its own aircraft, start and weather, worth up to three stars:
 
 | Challenge | Aircraft | Start | Stars |
 | :--- | :--- | :--- | :--- |
@@ -53,10 +54,19 @@ Five set pieces, each with its own aircraft and start, worth up to three stars:
 | **Carrier Trap** | Carrier Jet | 4 km final to CVN-78; a bolter scores no stars | Landing score 55 / 75 / 90 |
 | **Dead Stick** | STOL Prop | Engine out, 7 km from RWY 36 at 600 m | Landing score 30 / 55 / 75 |
 | **Ring Sprint** | X-29 Delta | Lined up at gate 1 | Finish / under 2:15 / under 1:45 |
+| **Crosswind 36** | 1944 Prop | 5 km final to RWY 36, gusty 20 kt from 060 | Landing score 50 / 70 / 85 |
+| **Gusty Trap** | Carrier Jet | 4 km final to CVN-78, gusty 23 kt from 340 | Landing score 50 / 70 / 85 |
+| **Mountain Wave** | STOL Prop | 3 km final to the mountain strip, 17 kt from 290 | Landing score 50 / 70 / 85 |
+| **Fog Final** | 1944 Prop | 4 km final to RWY 18 in 1,500 m visibility | Landing score 50 / 70 / 85 |
 
-Landing challenges start trimmed on the glidepath at approach speed (1.3× stall). Ditching, landing off-airport, at the wrong site or gear up ends the attempt with no stars. Press `C` (or D-pad down) to retry; teleporting or switching aircraft cancels. Your most stars and best score or time are saved per challenge; attempts flown with gravity or thrust changed in the Lab are not recorded.
+Landing challenges start trimmed on the glidepath at approach speed (1.3× stall), crabbed into the wind. Each challenge sets its own wind, gusts and visibility (the original five fly in the default 8 kt from the north) and the Lab goes back to your settings afterwards; moving the wind slider mid-attempt voids it. Ditching, landing off-airport, at the wrong site or gear up ends the attempt with no stars. Press `C` (or D-pad down) to retry; teleporting or switching aircraft cancels. Your most stars and best score or time are saved per challenge; attempts flown with gravity or thrust changed in the Lab are not recorded.
 
-### 7. Controls Panel (Sandbox Lab → Controls)
+### 7. Ghost Replays
+- Beat your best ring run (per aircraft) or your best challenge result and that attempt is saved as a **ghost**. Next time you fly it, the ghost flies alongside: a see-through aircraft with a `GHOST` distance marker on the HUD.
+- Ring-run ghosts start at gate 1 with the clock; challenge ghosts start with the challenge.
+- `Ghost Replay: ON/OFF` under the Challenges list hides it. Ghosts are kept in `localStorage` (about 4 KB per 10 s of flight); failed attempts and runs with Lab physics or wind changed are never saved.
+
+### 8. Controls Panel (Sandbox Lab → Controls)
 - **Invert Pitch:** swaps nose up / down for keys, gamepad, mouse and touch.
 - **Gradual Keys:** on, a held pitch key builds to full rate in 0.6 s; off, keys give full rate at once.
 - **Stick Response:** `Linear`, `Default` or `Smooth` (more precision near centre) for gamepad sticks.
