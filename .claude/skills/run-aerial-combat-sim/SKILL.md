@@ -112,9 +112,6 @@ only serves files; use the driver.
   `docs/js/renderer.js`, so declare any uniform shared by both as `mediump` in `LIT_VS`.
 - **`errors` also shows `GL Driver Message ... GPU stall due to ReadPixels` warnings.** They come
   from taking screenshots, not from the game; ignore them.
-- **Smoke puffs render as translucent squares under WebGL.** `FX_FS` has no round fade, so each
-  billboard is a flat quad. The software renderer draws round puffs. Don't mistake it for a
-  screenshot glitch.
 - **The Sandbox Lab drawer opens on every launch** and covers the right third of the view. Send
   `key Tab` after `launch` for a clean screenshot.
 - **Holding pitch-up during takeoff flips the jet.** `hold KeyS 2500` at 215 kt put the ModernJet

@@ -228,10 +228,13 @@ void main() {
 const FX_VS = `
 attribute vec3 aPos;
 attribute vec4 aCol;
+attribute vec2 aUv;
 uniform mat4 uViewProj;
 varying vec4 vCol;
+varying vec2 vUv;
 void main() {
   vCol = aCol;
+  vUv = aUv;
   gl_Position = uViewProj * vec4(aPos, 1.0);
 }
 `;
@@ -239,8 +242,12 @@ void main() {
 const FX_FS = `
 precision mediump float;
 varying vec4 vCol;
+varying vec2 vUv;
 void main() {
-  gl_FragColor = vCol;
+  // Billboards carry corner coords in [-1, 1]: fade to a soft round puff. Streaks pass (0, 0) and stay solid.
+  float r = length(vUv);
+  if (r >= 1.0) discard;
+  gl_FragColor = vec4(vCol.rgb, vCol.a * (1.0 - smoothstep(0.35, 1.0, r)));
 }
 `;
 
@@ -305,9 +312,11 @@ class WebGLFlightRenderer {
 
     this.fxPosBuf = gl.createBuffer();
     this.fxColBuf = gl.createBuffer();
+    this.fxUvBuf = gl.createBuffer();
     this.maxFxVerts = 16000;
     this.fxPositions = new Float32Array(this.maxFxVerts * 3);
     this.fxColors = new Float32Array(this.maxFxVerts * 4);
+    this.fxUvs = new Float32Array(this.maxFxVerts * 2);
 
     this.meshes = {
       terrain: uploadStaticMesh(gl, buildArchipelagoTerrainMesh()),
@@ -547,6 +556,7 @@ class WebGLFlightRenderer {
 
     const aPos = gl.getAttribLocation(this.fxProg, 'aPos');
     const aCol = gl.getAttribLocation(this.fxProg, 'aCol');
+    const aUv = gl.getAttribLocation(this.fxProg, 'aUv');
 
     const flushBatch = (mode, vertCount, additive) => {
       if (vertCount === 0) return;
@@ -562,12 +572,23 @@ class WebGLFlightRenderer {
       gl.enableVertexAttribArray(aCol);
       gl.vertexAttribPointer(aCol, 4, gl.FLOAT, false, 0, 0);
 
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.fxUvBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, this.fxUvs.subarray(0, vertCount * 2), gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(aUv);
+      gl.vertexAttribPointer(aUv, 2, gl.FLOAT, false, 0, 0);
+
       gl.drawArrays(mode, 0, vertCount);
+      // Leave no FX slot enabled: a stale array shorter than the next mesh makes that draw fail.
+      gl.disableVertexAttribArray(aPos);
+      gl.disableVertexAttribArray(aCol);
+      gl.disableVertexAttribArray(aUv);
     };
 
-    const pushVert = (idx, x, y, z, r, g, b, a) => {
+    const pushVert = (idx, x, y, z, r, g, b, a, u = 0, v = 0) => {
       const p = idx * 3;
       const c = idx * 4;
+      this.fxUvs[idx * 2] = u;
+      this.fxUvs[idx * 2 + 1] = v;
       this.fxPositions[p] = x;
       this.fxPositions[p + 1] = y;
       this.fxPositions[p + 2] = z;
@@ -581,12 +602,12 @@ class WebGLFlightRenderer {
       const rx = camRight.x * size, ry = camRight.y * size, rz = camRight.z * size;
       const ux = camUp.x * size, uy = camUp.y * size, uz = camUp.z * size;
 
-      pushVert(baseIdx, pos.x - rx - ux, pos.y - ry - uy, pos.z - rz - uz, r, g, b, a);
-      pushVert(baseIdx + 1, pos.x + rx - ux, pos.y + ry - uy, pos.z + rz - uz, r, g, b, a);
-      pushVert(baseIdx + 2, pos.x + rx + ux, pos.y + ry + uy, pos.z + rz + uz, r, g, b, a);
-      pushVert(baseIdx + 3, pos.x - rx - ux, pos.y - ry - uy, pos.z - rz - uz, r, g, b, a);
-      pushVert(baseIdx + 4, pos.x + rx + ux, pos.y + ry + uy, pos.z + rz + uz, r, g, b, a);
-      pushVert(baseIdx + 5, pos.x - rx + ux, pos.y - ry + uy, pos.z - rz + uz, r, g, b, a);
+      pushVert(baseIdx, pos.x - rx - ux, pos.y - ry - uy, pos.z - rz - uz, r, g, b, a, -1, -1);
+      pushVert(baseIdx + 1, pos.x + rx - ux, pos.y + ry - uy, pos.z + rz - uz, r, g, b, a, 1, -1);
+      pushVert(baseIdx + 2, pos.x + rx + ux, pos.y + ry + uy, pos.z + rz + uz, r, g, b, a, 1, 1);
+      pushVert(baseIdx + 3, pos.x - rx - ux, pos.y - ry - uy, pos.z - rz - uz, r, g, b, a, -1, -1);
+      pushVert(baseIdx + 4, pos.x + rx + ux, pos.y + ry + uy, pos.z + rz + uz, r, g, b, a, 1, 1);
+      pushVert(baseIdx + 5, pos.x - rx + ux, pos.y - ry + uy, pos.z - rz + uz, r, g, b, a, -1, 1);
       return baseIdx + 6;
     };
 
