@@ -34,7 +34,7 @@ Customize the world and physics in real time without pausing your flight:
 - **Optional World Activities:** Toggle the 14-gate **Aerobatic Sky Rings Tour**, spawn **2 or 4 Formation Wingmen** that fly echelon off your wings with synchronized smoke, and explore scenic hot-air balloons.
 
 ### 4. Landing Scores & Timed Ring Runs
-- **Landing scores:** every touchdown on the main runway, the mountain strip or the carrier deck after real flight gets a 0–100 score card: sink rate, centreline, touchdown zone (150–450 m past the threshold) and speed (1.1–1.5× the aircraft's stall speed). On the carrier the arresting wire counts instead of the touchdown zone. Gear up scores 0. Best scores are kept per aircraft and landing site.
+- **Landing scores:** every touchdown on the main runway, the mountain strip or the carrier deck after real flight gets a 0–100 score card: sink rate, centreline, touchdown zone (150–450 m past the threshold) and speed (1.1–1.5× the aircraft's stall speed). On the carrier the arresting wire counts instead of the touchdown zone. Gear up scores 0. Best scores are kept per landing site.
 - **Timed ring runs (`T`):** lines you up 900 m before gate 1 of the Sky Rings course. The clock starts at gate 1, gates must be flown in order, and each gate shows your split against your best run. Personal bests are saved per aircraft; runs flown with gravity or thrust changed in the Lab are timed but not recorded.
 - Records live in the browser's `localStorage`.
 
