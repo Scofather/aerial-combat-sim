@@ -34,7 +34,7 @@ Customize the world and physics in real time without pausing your flight:
 - **Optional World Activities:** Toggle the 14-gate **Aerobatic Sky Rings Tour**, spawn **2 or 4 Formation Wingmen** that fly echelon off your wings with synchronized smoke, and explore scenic hot-air balloons.
 
 ### 4. Landing Scores & Timed Ring Runs
-- **Landing scores:** every touchdown on the main runway, the mountain strip or the carrier deck after real flight gets a 0–100 score card: sink rate, centreline, touchdown zone (150–450 m past the threshold) and speed (1.1–1.5× the aircraft's stall speed). On the carrier the arresting wire counts instead of the touchdown zone. Gear up scores 0. Best scores are kept per aircraft and landing site.
+- **Landing scores:** every touchdown on the main runway, the mountain strip or the carrier deck after real flight gets a 0–100 score card: sink rate, centreline, touchdown zone (150–450 m past the threshold) and speed (1.1–1.5× the aircraft's stall speed). On the carrier the arresting wire counts instead of the touchdown zone. Gear up scores 0. Best scores are kept per landing site.
 - **Timed ring runs (`T`):** lines you up 900 m before gate 1 of the Sky Rings course. The clock starts at gate 1, gates must be flown in order, and each gate shows your split against your best run. Personal bests are saved per aircraft; runs flown with gravity or thrust changed in the Lab are timed but not recorded.
 - Records live in the browser's `localStorage`.
 
@@ -42,6 +42,25 @@ Customize the world and physics in real time without pausing your flight:
 - **PAPI glideslope lights** beside the touchdown zone of every runway and on the carrier's port side: two white + two red = on the glidepath, more white = high, more red = low. Visible day and night.
 - **HUD approach guide** appears when you are lined up with a runway or the carrier within 14 km: glideslope diamond (right of centre; below centre = you are high), course diamond (below centre; diamond right = fly right), distance to the threshold, a PAPI repeater and the target approach speed for your current flaps (1.3× stall).
 - Glidepaths: 3.0° to the main runway (both directions), 3.5° to the mountain strip and the carrier.
+
+### 6. Challenges (Sandbox Lab → Challenges)
+Five set pieces, each with its own aircraft and start, worth up to three stars:
+
+| Challenge | Aircraft | Start | Stars |
+| :--- | :--- | :--- | :--- |
+| **Greaser** | 1944 Prop | 5 km final to RWY 36 | Landing score 55 / 75 / 90 |
+| **Mountain Spot** | STOL Prop | 3 km final to the mountain strip | Landing score 55 / 75 / 90 |
+| **Carrier Trap** | Carrier Jet | 4 km final to CVN-78; a bolter scores no stars | Landing score 55 / 75 / 90 |
+| **Dead Stick** | STOL Prop | Engine out, 7 km from RWY 36 at 600 m | Landing score 30 / 55 / 75 |
+| **Ring Sprint** | X-29 Delta | Lined up at gate 1 | Finish / under 2:15 / under 1:45 |
+
+Landing challenges start trimmed on the glidepath at approach speed (1.3× stall). Ditching, landing off-airport, at the wrong site or gear up ends the attempt with no stars. Press `C` (or D-pad down) to retry; teleporting or switching aircraft cancels. Your most stars and best score or time are saved per challenge; attempts flown with gravity or thrust changed in the Lab are not recorded.
+
+### 7. Controls Panel (Sandbox Lab → Controls)
+- **Invert Pitch:** swaps nose up / down for keys, gamepad, mouse and touch.
+- **Gradual Keys:** on, a held pitch key builds to full rate in 0.6 s; off, keys give full rate at once.
+- **Stick Response:** `Linear`, `Default` or `Smooth` (more precision near centre) for gamepad sticks.
+- Shows the connected gamepad and its button map. Settings are saved in the browser.
 
 ---
 
@@ -58,6 +77,7 @@ Customize the world and physics in real time without pausing your flight:
 | **Wheel & Air Brakes** | `B` or `Space` | `BRAKE` Button |
 | **Airshow Smoke** | `K` | `SMOKE` Button |
 | **Timed Ring Run (line up at gate 1)** | `T` | `Ring Run Start` in Sandbox Lab |
+| **Retry Challenge** | `C` | `Retry` in Sandbox Lab → Challenges |
 | **Level Wings / Recover** | `R` | `Level Attitude` in Sandbox Lab |
 | **Toggle Live Sandbox Lab** | `Tab` | `SANDBOX LAB` Top Button |
 | **Cycle Camera / Hide HUD** | `V` (Chase, Cockpit, Wide, Cinematic) / `H` | `CAM` Top Button |
@@ -68,14 +88,14 @@ Customize the world and physics in real time without pausing your flight:
 
 | Action | Gamepad |
 | :--- | :--- |
-| Pitch / Roll | Left stick (pull back = nose up) |
+| Pitch / Roll | Left stick (pull back = nose up; Invert Pitch in the Lab swaps it) |
 | Rudder | Right stick left / right |
 | Throttle up / down | `RT` / `LT` (analog) |
 | Brakes | `A` / Cross (hold) |
 | Flaps / Gear | `B` / Circle, `X` / Square |
 | Camera / Smoke / Level wings | `Y` / Triangle, `LB` / L1, `RB` / R1 |
 | Sandbox Lab / Pause | `Back` / View, `Start` / Menu |
-| HUD / Timed ring run | Left stick click, D-pad up |
+| HUD / Timed ring run / Retry challenge | Left stick click, D-pad up, D-pad down |
 
 ---
 

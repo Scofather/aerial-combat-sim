@@ -224,7 +224,7 @@ html, body {
   grid-template-columns: repeat(3, 1fr);
 }
 
-. segmented-row.cols-2,
+.segmented-row.cols-2,
 .two-col-btns {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -247,6 +247,79 @@ html, body {
 .seg-btn:hover {
   background: rgba(255, 255, 255, 0.09);
   color: var(--text-primary);
+}
+
+.challenge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.challenge-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  border: 1px solid var(--line-subtle);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.challenge-row.active {
+  border-color: var(--hud-green);
+}
+
+.challenge-name {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-primary);
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.challenge-stars {
+  color: #f5c542;
+  letter-spacing: 0.06em;
+}
+
+.challenge-brief {
+  grid-column: 1 / -1;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.challenge-row .seg-btn {
+  grid-row: 1;
+  grid-column: 2;
+  padding: 3px 8px;
+}
+
+.pad-map summary {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.pad-map table {
+  width: 100%;
+  margin-top: 4px;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.pad-map td {
+  padding: 2px 0;
+}
+
+.pad-map td:first-child {
+  color: var(--text-primary);
+  width: 42%;
 }
 
 .seg-btn.active {
@@ -878,6 +951,17 @@ kbd {
   }
 }
 
+#gamepad-status {
+  margin-left: 12px;
+  text-align: right;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
 </style>
 </head>
 <body>
@@ -938,6 +1022,12 @@ kbd {
         </div>
       </div>
 
+      <!-- Challenges -->
+      <div class="drawer-group">
+        <div class="drawer-label"><span>Challenges</span><span id="challenge-star-total">0/15 ★</span></div>
+        <div class="challenge-list" id="challenge-list"></div>
+      </div>
+
       <!-- Time of Day -->
       <div class="drawer-group">
         <div class="drawer-label"><span>Time of Day</span></div>
@@ -986,6 +1076,36 @@ kbd {
           <button type="button" class="seg-btn accent-active" id="toggle-wingmen">Wingmen: 0</button>
           <button type="button" class="seg-btn accent-active active" id="toggle-waypoints">Markers: ON</button>
         </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="drawer-group">
+        <div class="drawer-label"><span>Controls</span><span id="gamepad-status">No gamepad</span></div>
+        <div class="two-col-btns">
+          <button type="button" class="seg-btn accent-active" id="toggle-invert-pitch" title="Swap pitch up and down for keys, gamepad, mouse and touch">Invert Pitch: OFF</button>
+          <button type="button" class="seg-btn accent-active active" id="toggle-gradual-keys" title="Pitch keys build up while held: tap = small nudge">Gradual Keys: ON</button>
+        </div>
+        <div class="drawer-label"><span>Stick Response</span></div>
+        <div class="segmented-row cols-3" id="stick-response-row">
+          <button type="button" class="seg-btn" data-stick="linear">Linear</button>
+          <button type="button" class="seg-btn active" data-stick="default">Default</button>
+          <button type="button" class="seg-btn" data-stick="smooth">Smooth</button>
+        </div>
+        <details class="pad-map">
+          <summary>Gamepad buttons</summary>
+          <table>
+            <tr><td>Left stick</td><td>Pitch / roll</td></tr>
+            <tr><td>Right stick</td><td>Rudder</td></tr>
+            <tr><td>RT / LT</td><td>Throttle up / down</td></tr>
+            <tr><td>A</td><td>Brakes (hold)</td></tr>
+            <tr><td>B / X</td><td>Flaps / gear</td></tr>
+            <tr><td>Y</td><td>Camera</td></tr>
+            <tr><td>LB / RB</td><td>Smoke / level wings</td></tr>
+            <tr><td>Back / Start</td><td>Lab / pause</td></tr>
+            <tr><td>L-stick click</td><td>HUD</td></tr>
+            <tr><td>D-pad up / down</td><td>Ring run / retry challenge</td></tr>
+          </table>
+        </details>
       </div>
 
       <div class="two-col-btns">
@@ -1763,6 +1883,7 @@ class FlightPhysicsBody {
     this.brakes01 = 0.0;    // airbrake in flight + wheel brake on ground
     this.onGround = false;
     this.airTime = 0;       // seconds since the wheels last touched anything
+    this.trimAoaRad = null; // hands-off pitch trim (see stepSandbox)
     this.surfaceType = 'air';
 
     this.telemetry = {
@@ -1825,13 +1946,23 @@ class FlightPhysicsBody {
       targetOrientation = Quat.multiply(targetOrientation, dqYaw);
     }
 
-    // Gentle aerodynamic weathervane stability in flight when stick is neutral
+    // Gentle aerodynamic pitch stability with the stick neutral: hold the angle of attack the pilot
+    // released the stick at (capped to a gentle cruise value), so hands-off flight neither pitches
+    // up into a climb nor tucks under. placeOnFinal() presets trimAoaRad for a trimmed approach.
     if (!this.onGround && airspeed > 22 && Math.abs(pitchInput) < 0.07) {
       const airDir = Vec3.scale(relAirVel, 1 / airspeed);
+      const fwd = Quat.transformVec3({ x: 0, y: 0, z: 1 }, targetOrientation);
       const up = Quat.transformVec3({ x: 0, y: 1, z: 0 }, targetOrientation);
-      const upDot = Vec3.dot(airDir, up);
-      const trimPitch = Quat.fromAxisAngle({ x: 1, y: 0, z: 0 }, upDot * 0.22 * fixedDt);
+      const aoa = Math.atan2(-Vec3.dot(airDir, up), Vec3.dot(airDir, fwd));
+      if (this.trimAoaRad === null) {
+        const maxTrim = Math.min(6 * Math.PI / 180, this.spec.stallAngleRad * 0.6);
+        this.trimAoaRad = Math.max(-Math.PI / 180, Math.min(maxTrim, aoa));
+      }
+      // A positive rotation about the body x axis lowers the nose.
+      const trimPitch = Quat.fromAxisAngle({ x: 1, y: 0, z: 0 }, (aoa - this.trimAoaRad) * 0.7 * fixedDt);
       targetOrientation = Quat.multiply(targetOrientation, trimPitch);
+    } else {
+      this.trimAoaRad = null;
     }
 
     const prevOnGround = this.onGround;
@@ -4806,10 +4937,11 @@ class Records {
   constructor(storage) {
     this.storage = storage;
     this.key = 'archipelagoFlightSandbox.records.v1';
-    this.data = { landings: {}, ringRuns: {} };
+    this.data = { landings: {}, ringRuns: {}, challenges: {} };
     try {
       const raw = storage && storage.getItem(this.key);
       if (raw) Object.assign(this.data, JSON.parse(raw));
+      if (!this.data.challenges) this.data.challenges = {};
     } catch (_) { /* private mode or corrupt entry: start fresh */ }
   }
 
@@ -4842,6 +4974,24 @@ class Records {
       this.data.ringRuns[specId] = { total, splits };
       this.save();
     }
+    return prev;
+  }
+
+  /** { stars, best } for challenge `id`, or null if never completed. */
+  challenge(id) {
+    return this.data.challenges[id] ?? null;
+  }
+
+  /**
+   * Keeps the most stars and, separately, the best value (`better(value, best)` decides).
+   * Returns the previous record (or null).
+   */
+  submitChallenge(id, stars, value, better) {
+    const prev = this.challenge(id);
+    const next = { stars: Math.max(stars, prev ? prev.stars : 0), best: prev ? prev.best : null };
+    if (value !== null && value !== undefined && better(value, next.best)) next.best = value;
+    this.data.challenges[id] = next;
+    this.save();
     return prev;
   }
 }
@@ -5006,21 +5156,44 @@ const GAMEPAD_BUTTON_ACTIONS = {
   8: 'lab',          // Back / View / Share
   9: 'pause',        // Start / Menu / Options
   10: 'hud',         // left stick click
-  12: 'ringRun'      // d-pad up
+  12: 'ringRun',     // d-pad up
+  13: 'retryChallenge' // d-pad down
 };
 const BRAKE_BUTTON = 0;    // A / Cross (held)
 const THROTTLE_UP = 7;     // RT / R2 (analog)
 const THROTTLE_DOWN = 6;   // LT / L2 (analog)
 
 /**
- * Deadzone, rescaled so the output still reaches 1, then a gentle expo curve: half linear, half
- * cubic. Small stick movements give fine control (the flare); full deflection is still full rate.
+ * Deadzone, rescaled so the output still reaches 1, then an expo curve: `expo` 0 = linear,
+ * 0.5 = half linear / half cubic (default), 0.8 = smooth. Small stick movements give fine control
+ * (the flare); full deflection is always full rate.
  */
-function shapeAxis(v, deadzone = GAMEPAD_DEADZONE) {
+function shapeAxis(v, deadzone = GAMEPAD_DEADZONE, expo = 0.5) {
   const a = Math.abs(v);
   if (!Number.isFinite(v) || a <= deadzone) return 0;
   const n = Math.min(1, (a - deadzone) / (1 - deadzone));
-  return Math.sign(v) * (0.5 * n + 0.5 * n * n * n);
+  return Math.sign(v) * ((1 - expo) * n + expo * n * n * n);
+}
+
+/** Stick response presets offered in the Lab's Controls panel. */
+const STICK_RESPONSES = { linear: 0, default: 0.5, smooth: 0.8 };
+const DEFAULT_CONTROLS = { invertPitch: false, gradualKeys: true, stickResponse: 'default' };
+const CONTROLS_KEY = 'archipelagoFlightSandbox.controls.v1';
+
+/** Control settings from `storage` (localStorage), falling back to defaults for anything missing or invalid. */
+function loadControls(storage) {
+  const out = { ...DEFAULT_CONTROLS };
+  try {
+    const raw = storage && storage.getItem(CONTROLS_KEY);
+    const saved = raw ? JSON.parse(raw) : {};
+    if (typeof saved.invertPitch === 'boolean') out.invertPitch = saved.invertPitch;
+    if (typeof saved.gradualKeys === 'boolean') out.gradualKeys = saved.gradualKeys;
+    if (saved.stickResponse in STICK_RESPONSES) out.stickResponse = saved.stickResponse;
+  } catch (_) { /* private mode or corrupt entry: defaults */ }
+  return out;
+}
+function saveControls(storage, controls) {
+  try { if (storage) storage.setItem(CONTROLS_KEY, JSON.stringify(controls)); } catch (_) { /* quota or private mode */ }
 }
 
 function buttonValue(b) {
@@ -5036,15 +5209,15 @@ function buttonValue(b) {
  *    throttleRate (-1..1: RT minus LT), brake (bool), actions (names pressed since last read),
  *    pressed (Set) }
  */
-function readGamepad(pad, prevPressed = new Set(), { invertPitch = false } = {}) {
+function readGamepad(pad, prevPressed = new Set(), { invertPitch = false, expo = 0.5 } = {}) {
   const axes = pad && pad.axes ? pad.axes : [];
   const buttons = pad && pad.buttons ? pad.buttons : [];
   // Left stick: roll (x) and pitch (y; stick pulled back = +y = nose up).
-  const roll = shapeAxis(axes[0] || 0);
-  let pitch = shapeAxis(axes[1] || 0);
+  const roll = shapeAxis(axes[0] || 0, GAMEPAD_DEADZONE, expo);
+  let pitch = shapeAxis(axes[1] || 0, GAMEPAD_DEADZONE, expo);
   if (invertPitch) pitch = -pitch;
   // Right stick x: rudder.
-  const yaw = shapeAxis(axes[2] || 0);
+  const yaw = shapeAxis(axes[2] || 0, GAMEPAD_DEADZONE, expo);
 
   const throttleRate = buttonValue(buttons[THROTTLE_UP]) - buttonValue(buttons[THROTTLE_DOWN]);
   const brake = buttonValue(buttons[BRAKE_BUTTON]) > 0.5;
@@ -5061,8 +5234,90 @@ function readGamepad(pad, prevPressed = new Set(), { invertPitch = false } = {})
 }
 
 
+// --- js/challenges.js ---
+// Challenges: short goals with 1-3 stars, started from the Sandbox Lab. Pure definitions and
+// star rules here; game.js places the aircraft, watches for the landing or ring run, and shows
+// the result card.
+
+/**
+ * kind 'landing': start on a final approach (`approach` id from approach.js, `distance` metres
+ *   before the aim point, on the glidepath unless `heightAboveField` is given); stars by landing score.
+ * kind 'ringRun': start at the Sky Rings start line; stars by total time.
+ */
+const CHALLENGES = [
+  {
+    id: 'greaser', title: 'Greaser', aircraft: 'VintageProp', kind: 'landing',
+    brief: 'Grease the 1944 Prop onto RWY 36 from a 5 km final.',
+    approach: 'rwy36', distance: 5000, stripId: 'mainRunway', stars: [55, 75, 90]
+  },
+  {
+    id: 'mountainSpot', title: 'Mountain Spot', aircraft: 'BushProp', kind: 'landing',
+    brief: 'Land the bush plane on the one-way mountain strip at 920 m.',
+    approach: 'mtn01', distance: 3000, stripId: 'mountainStrip', stars: [55, 75, 90]
+  },
+  {
+    id: 'carrierTrap', title: 'Carrier Trap', aircraft: 'ModernJet', kind: 'landing',
+    brief: 'Catch an arresting wire on CVN-78. A bolter scores no stars.',
+    approach: 'cvn', distance: 4000, stripId: 'carrier', requireTrap: true, stars: [55, 75, 90]
+  },
+  {
+    id: 'deadStick', title: 'Dead Stick', aircraft: 'BushProp', kind: 'landing',
+    brief: 'Engine out, 7 km from RWY 36 at 600 m. Glide it in.',
+    approach: 'rwy36', distance: 7000, heightAboveField: 600, engineOut: true,
+    stripId: 'mainRunway', stars: [30, 55, 75]
+  },
+  {
+    // Course is 21.7 km gate to gate; the Delta cruises at 215 m/s (about 1:41).
+    id: 'ringSprint', title: 'Ring Sprint', aircraft: 'DeltaInterceptor', kind: 'ringRun',
+    brief: 'All 14 Sky Rings in the Delta. Under 2:15 for two stars, 1:45 for three.',
+    starTimes: [Infinity, 135, 105]
+  }
+];
+function challengeById(id) {
+  return CHALLENGES.find((c) => c.id === id) || null;
+}
+
+/** '★★☆' style string for 0-3 stars. */
+function starString(stars) {
+  const n = Math.max(0, Math.min(3, stars | 0));
+  return '★'.repeat(n) + '☆'.repeat(3 - n);
+}
+
+/**
+ * Stars for a landing challenge from scoreLanding()'s result.
+ * Returns { stars, value (landing total or null), reason (why no stars, or '') }.
+ */
+function evaluateLanding(def, score) {
+  if (!score || !score.scored) {
+    return { stars: 0, value: null, reason: score && score.reason === 'WATER' ? 'DITCHED IN THE WATER' : 'LANDED OFF-AIRPORT' };
+  }
+  if (score.stripId !== def.stripId) return { stars: 0, value: score.total, reason: 'WRONG LANDING SITE' };
+  if (score.grade === 'BELLY LANDING') return { stars: 0, value: 0, reason: 'GEAR UP' };
+  if (def.requireTrap) {
+    const wire = score.parts.find((p) => p.label === 'Arresting wire');
+    if (!wire || wire.detail !== 'TRAPPED') return { stars: 0, value: score.total, reason: 'BOLTER — NO WIRE CAUGHT' };
+  }
+  const stars = def.stars.filter((t) => score.total >= t).length;
+  return { stars, value: score.total, reason: stars === 0 ? `SCORE ${score.total} — ${def.stars[0]} NEEDED FOR A STAR` : '' };
+}
+
+/** Stars for a ring-run challenge from the run's total time (s). */
+function evaluateRun(def, totalSec) {
+  const stars = def.starTimes.filter((t) => totalSec < t).length;
+  return { stars, value: totalSec, reason: '' };
+}
+
+/** Is `value` better than `best` for this challenge (higher landing score, lower run time)? */
+function isBetter(def, value, best) {
+  if (value === null || value === undefined) return false;
+  if (best === null || best === undefined) return true;
+  return def.kind === 'ringRun' ? value < best : value > best;
+}
+
+
 // --- js/game.js ---
 // Archipelago Flight Sandbox — Main 60 Hz Simulation Loop, Sandbox Flight Lab, Landings, Sky Rings & Controls
+
 
 
 
@@ -5129,6 +5384,10 @@ class FlightSandboxGame {
     let storage = null;
     try { storage = window.localStorage; } catch (_) { /* storage blocked: records last this visit only */ }
     this.records = new Records(storage);
+    this.storage = storage;
+    this.controls = loadControls(storage);
+    this.challenge = null;          // { def } while a challenge is being flown
+    this.lastChallengeId = null;    // for retry (C / d-pad down)
     this.scoreCardTimeout = null;
 
     this.balloons = this.buildScenicBalloons();
@@ -5160,6 +5419,7 @@ class FlightSandboxGame {
 
     this.bindUI();
     this.bindInputs();
+    this.bindChallengesAndControls();
     this.updateTouchVisibility();
 
     requestAnimationFrame((now) => this.frame(now));
@@ -5510,9 +5770,8 @@ class FlightSandboxGame {
     const newSpec = AircraftPresets[specId];
     if (!newSpec) return;
     if (this.ringRun.running) this.resetRingRun('RING RUN CANCELLED — AIRCRAFT CHANGED');
-    this.selectedSpecId = specId;
-    document.querySelectorAll('.aircraft-card').forEach((el) => el.classList.toggle('selected', el.dataset.spec === specId));
-    document.getElementById('live-aircraft-select').value = specId;
+    this.cancelChallenge('CHALLENGE CANCELLED — AIRCRAFT CHANGED');
+    this.selectSpec(specId);
 
     const oldBody = this.player.body;
     const wasOnGround = oldBody.onGround;
@@ -5589,10 +5848,56 @@ class FlightSandboxGame {
     this.updateTouchVisibility();
   }
 
-  teleportToLocation(locId, initialLaunch = false) {
+  selectSpec(specId) {
+    this.selectedSpecId = specId;
+    document.querySelectorAll('.aircraft-card').forEach((el) => el.classList.toggle('selected', el.dataset.spec === specId));
+    document.getElementById('live-aircraft-select').value = specId;
+  }
+
+  /**
+   * Airborne on a final approach: `opts` = { approachId, distance, heightAboveField?, engineOut? }.
+   * Speed is 1.3x stall; attitude and throttle are trimmed so the aircraft starts close to holding the path.
+   */
+  placeOnFinal(spec, opts) {
+    const a = APPROACHES.find((ap) => ap.id === opts.approachId) || APPROACHES[0];
+    const dir = { x: a.heading.x, y: 0, z: a.heading.z };
+    const h = opts.heightAboveField ?? opts.distance * Math.tan(a.glideDeg * Math.PI / 180);
+    const pos = { x: a.aim.x - dir.x * opts.distance, y: a.elevation + h, z: a.aim.z - dir.z * opts.distance };
+    const flaps = opts.engineOut ? 0 : 0.5;
+    const rho = 1.225 * Math.exp(-pos.y / 8500);
+    const speed = approachSpeed(stallSpeed(spec, flaps, rho));
+    // Flight-path angle: the glidepath, but never steeper than 4 deg at the start (the dead-stick start is high).
+    const gamma = Math.min(Math.atan2(h, opts.distance), 4 * Math.PI / 180);
+    const q = 0.5 * rho * speed * speed;
+    const weight = spec.massKg * 9.81;
+    const cl = weight * Math.cos(gamma) / (q * spec.wingAreaM2 * (1 + flaps * 0.24));
+    const rawAoa = cl / spec.liftSlope - flaps * 4.2 * Math.PI / 180;
+    const pitch = rawAoa - gamma;
+    const drag = q * spec.wingAreaM2 * (spec.baseDragCoeff + 0.012 + flaps * 0.026 + spec.inducedDragFactor * cl * cl);
+    const throttle = opts.engineOut ? 0 : Math.max(0.05, Math.min(1, (drag - weight * Math.sin(gamma)) / spec.maxThrustNewtons));
+
+    this.player = this.createActor(spec, pos, 0, speed, true);
+    const body = this.player.body;
+    body.onGround = false;
+    body.flaps01 = flaps;
+    body.trimAoaRad = rawAoa;
+    // `speed` is airspeed: add the steady wind so a headwind doesn't leave the aircraft fast and ballooning.
+    const wind = sampleAtmosphereWind(pos, this.env, this.elapsedTime);
+    body.velocity = {
+      x: dir.x * speed * Math.cos(gamma) + wind.x,
+      y: -speed * Math.sin(gamma),
+      z: dir.z * speed * Math.cos(gamma) + wind.z
+    };
+    body.orientation = Quat.lookRotation({ x: dir.x * Math.cos(pitch), y: Math.sin(pitch), z: dir.z * Math.cos(pitch) }, { x: 0, y: 1, z: 0 });
+    this.player.throttle = throttle;
+    return a;
+  }
+
+  teleportToLocation(locId, initialLaunch = false, opts = {}) {
     const spec = AircraftPresets[this.selectedSpecId] || AircraftPresets.BushProp;
     this.resetRingRun();
     this.hideScoreCard();
+    this.cancelChallenge(initialLaunch || opts.forChallenge ? null : 'CHALLENGE CANCELLED');
 
     if (locId === 'ringStart') {
       // Airborne, 900 m short of gate 1 and pointed through it toward gate 2.
@@ -5613,6 +5918,9 @@ class FlightSandboxGame {
       this.player.throttle = spec.id === 'Sailplane' ? 0.0 : 0.8;
       const best = this.records.bestRun(spec.id);
       this.showBanner(`RING RUN — CLOCK STARTS AT GATE 1${best ? ` · BEST ${formatRunTime(best.total)}` : ''}`, 3600);
+    } else if (locId === 'finalApproach') {
+      const a = this.placeOnFinal(spec, opts);
+      this.showBanner(`${a.label} FINAL — ${(opts.distance / 1000).toFixed(0)} KM OUT`, 2600);
     } else if (locId === 'carrierApproach') {
       // Lined up 1,550m South (-Z) of CVN-78 on a 3.5-degree glideslope with Gear & Half-Flaps
       const c = SANDBOX_LOCATIONS.carrier;
@@ -5709,6 +6017,7 @@ class FlightSandboxGame {
         if (e.code === 'KeyK') this.cycleSmokeColor();
         if (e.code === 'KeyR') this.recoverAttitude();
         if (e.code === 'KeyT') this.teleportToLocation('ringStart');
+        if (e.code === 'KeyC') this.retryChallenge();
         if (e.code === 'KeyH') this.toggleHud();
         if (e.code === 'KeyM') {
           this.mouseControlEnabled = !this.mouseControlEnabled;
@@ -5875,11 +6184,12 @@ class FlightSandboxGame {
       pad = Array.from(pads || []).find((p) => p && p.connected) || null;
       this.gamepadIndex = pad ? pad.index : null;
     }
+    this.setGamepadStatus(pad);
     if (!pad) {
       this.padInput = null;
       return;
     }
-    const input = readGamepad(pad, this.gamepadPressed);
+    const input = readGamepad(pad, this.gamepadPressed, { expo: STICK_RESPONSES[this.controls.stickResponse] });
     this.gamepadPressed = input.pressed;
     this.padInput = input;
 
@@ -5897,6 +6207,7 @@ class FlightSandboxGame {
       else if (action === 'lab') this.toggleLabDrawer();
       else if (action === 'hud') this.toggleHud();
       else if (action === 'ringRun') this.teleportToLocation('ringStart');
+      else if (action === 'retryChallenge') this.retryChallenge();
     }
   }
 
@@ -5964,7 +6275,9 @@ class FlightSandboxGame {
     document.getElementById('chip-airframe').innerHTML = `AIRCRAFT <strong>${shortNames[this.player.body.spec.id] || 'JET'}</strong>`;
 
     const statusChip = document.getElementById('chip-status');
-    if (this.ringsEnabled) {
+    if (this.challenge) {
+      statusChip.innerHTML = `CHALLENGE <strong>${this.challenge.def.title.toUpperCase()}</strong>`;
+    } else if (this.ringsEnabled) {
       statusChip.innerHTML = `SKY RINGS <strong>${this.ringsCleared}/${this.rings.length}</strong>`;
     } else {
       statusChip.innerHTML = `SANDBOX <strong>FREE FLIGHT</strong>`;
@@ -6059,6 +6372,11 @@ class FlightSandboxGame {
       p.throttle = Math.max(0.0, Math.min(1.0, p.throttle + pad.throttleRate * 0.5 * dt));
       this.syncThrottleUI();
     }
+    // Dead-stick challenge: the engine stays off.
+    if (this.challenge && this.challenge.def.engineOut && p.throttle > 0) {
+      p.throttle = 0;
+      this.syncThrottleUI();
+    }
 
     // Wheel Brakes / Airbrake: B or Space or Touch Brake (or gamepad A)
     const braking = this.keys.has('KeyB') || this.keys.has('Space') || this.touchBrakeHeld || (pad && pad.brake);
@@ -6069,7 +6387,7 @@ class FlightSandboxGame {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitchKeys += 1;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitchKeys -= 1;
     // Pitch keys build up while held (tap = small nudge, hold = full rate)
-    this.keyPitch = rampKeyAxis(this.keyPitch || 0, pitchKeys, dt);
+    this.keyPitch = this.controls.gradualKeys ? rampKeyAxis(this.keyPitch || 0, pitchKeys, dt) : pitchKeys;
     let pitch = this.keyPitch;
 
     let roll = 0;
@@ -6100,6 +6418,8 @@ class FlightSandboxGame {
       pitch = Math.max(-1, Math.min(1, pitch + this.mouseStick.y));
     }
 
+    if (this.controls.invertPitch) pitch = -pitch;
+
     // Steam Catapult Assist when launching from CVN-78 Flight Deck at high throttle!
     if (body.onGround && body.surfaceType === 'carrier' && p.throttle > 0.78 && body.telemetry.speed < 72 && !braking) {
       const fwd = body.getForward();
@@ -6109,6 +6429,9 @@ class FlightSandboxGame {
     body.stepSandbox(dt, p.throttle, pitch, roll, yaw, this.env, this.elapsedTime, {
       onTouchdown: (info) => this.handleTouchdown(info),
       onWaterBounce: () => {
+        if (this.challenge && this.challenge.def.kind === 'landing') {
+          this.completeChallenge({ stars: 0, value: null, reason: 'DITCHED IN THE WATER' });
+        }
         if (this.elapsedTime - this.lastTouchdownTime > 1.5) {
           this.lastTouchdownTime = this.elapsedTime;
           this.showBanner('WATER SKIM — PULL UP!', 1400);
@@ -6149,7 +6472,12 @@ class FlightSandboxGame {
       stallSpeed: stallSpeed(body.spec, body.flaps01, body.telemetry.airDensity || 1.225)
     });
     // Only score an arrival from real flight: a bounce or a hop off a bump is not a new landing.
-    if (score.scored && info.airTime >= 4) this.showLandingScore(score);
+    if (info.airTime >= 4 && this.challenge && this.challenge.def.kind === 'landing') {
+      if (score.scored) this.records.submitLanding(score.stripId, score.total);
+      this.completeChallenge(evaluateLanding(this.challenge.def, score));
+    } else if (score.scored && info.airTime >= 4) {
+      this.showLandingScore(score);
+    }
 
     if (info.arrested) {
       this.showBanner(`CARRIER WIRE TRAP! (-${vs.toFixed(1)} m/s · ${Math.round(info.speedKnots)} KT)`, 3400);
@@ -6195,6 +6523,143 @@ class FlightSandboxGame {
     this.scoreCardTimeout = setTimeout(() => el.classList.add('hidden'), durationMs);
   }
 
+  // ---- Challenges -------------------------------------------------------------------------
+
+  startChallenge(id) {
+    const def = challengeById(id);
+    if (!def || !this.inFlight) return;
+    this.lastChallengeId = id;
+    this.selectSpec(def.aircraft);
+    if (def.kind === 'ringRun') {
+      this.teleportToLocation('ringStart', false, { forChallenge: true });
+    } else {
+      this.teleportToLocation('finalApproach', false, {
+        forChallenge: true, approachId: def.approach, distance: def.distance,
+        heightAboveField: def.heightAboveField, engineOut: def.engineOut
+      });
+    }
+    this.challenge = { def };
+    this.showBanner(`CHALLENGE · ${def.title.toUpperCase()} — ${def.brief.toUpperCase()}`, 4200);
+    this.updateTopChips();
+    this.renderChallengeList();
+  }
+
+  retryChallenge() {
+    if (this.lastChallengeId) this.startChallenge(this.lastChallengeId);
+    else this.showBanner('PICK A CHALLENGE IN THE SANDBOX LAB [TAB]', 2000);
+  }
+
+  cancelChallenge(message) {
+    if (!this.challenge) return;
+    this.challenge = null;
+    if (message) this.showBanner(message, 2000);
+    this.updateTopChips();
+    this.renderChallengeList();
+  }
+
+  /** Ends the active challenge with `result` = { stars, value, reason } and shows the result card. */
+  completeChallenge(result) {
+    if (!this.challenge) return;
+    const def = this.challenge.def;
+    this.challenge = null;
+    const tainted = this.env.gravityScale !== 1 || this.env.thrustScale !== 1;
+    const isRun = def.kind === 'ringRun';
+    const valueText = result.value === null || result.value === undefined ? '—' : (isRun ? formatRunTime(result.value) : String(result.value));
+    let tag;
+    let tagClass = result.stars >= 2 ? '' : (result.stars === 1 ? 'warn' : 'bad');
+    if (tainted) {
+      tag = 'LAB PHYSICS CHANGED — NOT RECORDED';
+      tagClass = 'warn';
+    } else {
+      const prev = this.records.submitChallenge(def.id, result.stars, result.value, (v, b) => isBetter(def, v, b));
+      if (result.stars === 0) tag = result.reason || 'NO STARS';
+      else if (!prev || result.stars > prev.stars) tag = prev ? 'NEW STAR RECORD' : 'COMPLETE';
+      else if (isBetter(def, result.value, prev.best)) tag = 'PERSONAL BEST';
+      else tag = 'COMPLETE';
+    }
+    const rows = isRun
+      ? [['Time', valueText, ''], ['Stars at', 'finish · 2:15 · 1:45', '']]
+      : [['Landing score', valueText, ''], ['Stars at', def.stars.join(' · '), '']];
+    const record = this.records.challenge(def.id);
+    if (record && record.best !== null && record.best !== undefined) {
+      rows.push(['Best', isRun ? formatRunTime(record.best) : String(record.best), starString(record.stars)]);
+    }
+    this.showScoreCard(`CHALLENGE · ${def.title.toUpperCase()}`, starString(result.stars), tag, tagClass, rows, 'PRESS [C] OR D-PAD DOWN TO RETRY', 10000);
+    this.updateTopChips();
+    this.renderChallengeList();
+  }
+
+  renderChallengeList() {
+    const list = document.getElementById('challenge-list');
+    if (!list) return;
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    let total = 0;
+    list.innerHTML = CHALLENGES.map((def) => {
+      const rec = this.records.challenge(def.id);
+      const stars = rec ? rec.stars : 0;
+      total += stars;
+      const active = this.challenge && this.challenge.def.id === def.id;
+      return `<div class="challenge-row${active ? ' active' : ''}">` +
+        `<div class="challenge-name"><span>${esc(def.title)}</span><span class="challenge-stars" aria-label="${stars} of 3 stars">${starString(stars)}</span></div>` +
+        `<button type="button" class="seg-btn" data-challenge="${esc(def.id)}">${active ? 'Restart' : (rec ? 'Retry' : 'Start')}</button>` +
+        `<div class="challenge-brief">${esc(def.brief)}</div>` +
+        `</div>`;
+    }).join('');
+    document.getElementById('challenge-star-total').textContent = `${total}/${CHALLENGES.length * 3} ★`;
+  }
+
+  // ---- Controls panel ---------------------------------------------------------------------
+
+  bindChallengesAndControls() {
+    document.getElementById('challenge-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-challenge]');
+      if (btn) this.startChallenge(btn.dataset.challenge);
+    });
+    this.renderChallengeList();
+
+    const invertBtn = document.getElementById('toggle-invert-pitch');
+    const gradualBtn = document.getElementById('toggle-gradual-keys');
+    const stickRow = document.getElementById('stick-response-row');
+    const sync = () => {
+      invertBtn.classList.toggle('active', this.controls.invertPitch);
+      invertBtn.textContent = `Invert Pitch: ${this.controls.invertPitch ? 'ON' : 'OFF'}`;
+      gradualBtn.classList.toggle('active', this.controls.gradualKeys);
+      gradualBtn.textContent = `Gradual Keys: ${this.controls.gradualKeys ? 'ON' : 'OFF'}`;
+      stickRow.querySelectorAll('[data-stick]').forEach((b) => b.classList.toggle('active', b.dataset.stick === this.controls.stickResponse));
+    };
+    const save = () => { saveControls(this.storage, this.controls); sync(); };
+    invertBtn.addEventListener('click', () => {
+      this.controls.invertPitch = !this.controls.invertPitch;
+      save();
+      this.showBanner(this.controls.invertPitch ? 'PITCH INVERTED — PUSH FORWARD TO CLIMB' : 'PITCH NORMAL — PULL BACK TO CLIMB', 1800);
+    });
+    gradualBtn.addEventListener('click', () => {
+      this.controls.gradualKeys = !this.controls.gradualKeys;
+      this.keyPitch = 0;
+      save();
+    });
+    stickRow.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-stick]');
+      if (!b) return;
+      this.controls.stickResponse = b.dataset.stick;
+      save();
+    });
+    sync();
+    this.setGamepadStatus(null);
+  }
+
+  setGamepadStatus(pad) {
+    let label = pad ? (pad.id || '').split('(')[0].trim() || 'Gamepad' : 'No gamepad';
+    if (label.length > 26) label = `${label.slice(0, 25)}…`;
+    if (label === this.gamepadStatusLabel) return;
+    this.gamepadStatusLabel = label;
+    const el = document.getElementById('gamepad-status');
+    if (el) {
+      el.textContent = pad ? `● ${label}` : 'No gamepad';
+      el.title = pad ? (pad.id || label) : 'Connect a controller and press any button';
+    }
+  }
+
   hideScoreCard() {
     if (this.scoreCardTimeout) clearTimeout(this.scoreCardTimeout);
     document.getElementById('score-card').classList.add('hidden');
@@ -6219,6 +6684,11 @@ class FlightSandboxGame {
   }
 
   finishRingRun(result) {
+    if (this.challenge && this.challenge.def.kind === 'ringRun') {
+      if (!result.tainted) this.records.submitRun(this.player.body.spec.id, result.total, result.splits);
+      this.completeChallenge(evaluateRun(this.challenge.def, result.total));
+      return;
+    }
     const specId = this.player.body.spec.id;
     const name = this.player.body.spec.name.toUpperCase();
     const rows = [];

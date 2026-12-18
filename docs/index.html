@@ -66,6 +66,12 @@
         </div>
       </div>
 
+      <!-- Challenges -->
+      <div class="drawer-group">
+        <div class="drawer-label"><span>Challenges</span><span id="challenge-star-total">0/15 ★</span></div>
+        <div class="challenge-list" id="challenge-list"></div>
+      </div>
+
       <!-- Time of Day -->
       <div class="drawer-group">
         <div class="drawer-label"><span>Time of Day</span></div>
@@ -114,6 +120,36 @@
           <button type="button" class="seg-btn accent-active" id="toggle-wingmen">Wingmen: 0</button>
           <button type="button" class="seg-btn accent-active active" id="toggle-waypoints">Markers: ON</button>
         </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="drawer-group">
+        <div class="drawer-label"><span>Controls</span><span id="gamepad-status">No gamepad</span></div>
+        <div class="two-col-btns">
+          <button type="button" class="seg-btn accent-active" id="toggle-invert-pitch" title="Swap pitch up and down for keys, gamepad, mouse and touch">Invert Pitch: OFF</button>
+          <button type="button" class="seg-btn accent-active active" id="toggle-gradual-keys" title="Pitch keys build up while held: tap = small nudge">Gradual Keys: ON</button>
+        </div>
+        <div class="drawer-label"><span>Stick Response</span></div>
+        <div class="segmented-row cols-3" id="stick-response-row">
+          <button type="button" class="seg-btn" data-stick="linear">Linear</button>
+          <button type="button" class="seg-btn active" data-stick="default">Default</button>
+          <button type="button" class="seg-btn" data-stick="smooth">Smooth</button>
+        </div>
+        <details class="pad-map">
+          <summary>Gamepad buttons</summary>
+          <table>
+            <tr><td>Left stick</td><td>Pitch / roll</td></tr>
+            <tr><td>Right stick</td><td>Rudder</td></tr>
+            <tr><td>RT / LT</td><td>Throttle up / down</td></tr>
+            <tr><td>A</td><td>Brakes (hold)</td></tr>
+            <tr><td>B / X</td><td>Flaps / gear</td></tr>
+            <tr><td>Y</td><td>Camera</td></tr>
+            <tr><td>LB / RB</td><td>Smoke / level wings</td></tr>
+            <tr><td>Back / Start</td><td>Lab / pause</td></tr>
+            <tr><td>L-stick click</td><td>HUD</td></tr>
+            <tr><td>D-pad up / down</td><td>Ring run / retry challenge</td></tr>
+          </table>
+        </details>
       </div>
 
       <div class="two-col-btns">

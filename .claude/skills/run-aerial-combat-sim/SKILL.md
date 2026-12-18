@@ -57,7 +57,11 @@ prints its output, then `ok> <command>`. The first line is `ready> <url>`.
 Keys the game reads (from `bindInputs` in `docs/js/game.js`): `KeyW`/`KeyS` pitch, `KeyA`/`KeyD`
 roll, `KeyQ`/`KeyE` rudder, `ShiftLeft`/`ControlLeft` throttle, `KeyG` gear, `KeyF` flaps,
 `KeyB`/`Space` brakes, `KeyK` smoke, `KeyR` level wings, `Tab` Sandbox Lab, `KeyV` camera,
-`KeyH` HUD, `KeyT` timed ring run start, `Escape` pause and hangar.
+`KeyH` HUD, `KeyT` timed ring run start, `KeyC` retry challenge, `Escape` pause and hangar.
+
+Challenges are defined in `docs/js/challenges.js`. Start one with `eval game.startChallenge('greaser')`
+(ids: `greaser`, `mountainSpot`, `carrierTrap`, `deadStick`, `ringSprint`). The result card is
+`#score-card`; records are in `game.records.data.challenges`. Control settings are `game.controls`.
 
 Landing scores and ring-run times are in `docs/js/scoring.js` (unit tests: `node --test tests/*.test.mjs`);
 records persist in `localStorage` (`game.records.data`; `eval localStorage.clear()` resets them).
@@ -120,6 +124,11 @@ only serves files; use the driver.
   from taking screenshots, not from the game; ignore them.
 - **The Sandbox Lab drawer opens on every launch** and covers the right third of the view. Send
   `key Tab` after `launch` for a clean screenshot.
+- **Lab buttons can only be clicked while the drawer is visible.** It is hidden while paused, and
+  `key Tab` toggles it, so a `click` on a Lab button can time out after either. Use
+  `eval game.toggleLabDrawer(true)` before clicking.
+- **The carrier wire only catches below 55% throttle.** A deck landing at higher throttle is a
+  bolter, which fails the Carrier Trap challenge.
 - **Holding pitch-up during takeoff flips the jet.** `hold KeyS 2500` at 215 kt put the ModernJet
   on its back (AoA −147°) 4 m above the runway. `hold KeyS 500` rotates cleanly.
 - **The ModernJet needs about 9 s of full throttle** (`down ShiftLeft` / `wait 9000`) to reach

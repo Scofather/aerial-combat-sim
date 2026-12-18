@@ -174,10 +174,11 @@ export class Records {
   constructor(storage) {
     this.storage = storage;
     this.key = 'archipelagoFlightSandbox.records.v1';
-    this.data = { landings: {}, ringRuns: {} };
+    this.data = { landings: {}, ringRuns: {}, challenges: {} };
     try {
       const raw = storage && storage.getItem(this.key);
       if (raw) Object.assign(this.data, JSON.parse(raw));
+      if (!this.data.challenges) this.data.challenges = {};
     } catch (_) { /* private mode or corrupt entry: start fresh */ }
   }
 
@@ -210,6 +211,24 @@ export class Records {
       this.data.ringRuns[specId] = { total, splits };
       this.save();
     }
+    return prev;
+  }
+
+  /** { stars, best } for challenge `id`, or null if never completed. */
+  challenge(id) {
+    return this.data.challenges[id] ?? null;
+  }
+
+  /**
+   * Keeps the most stars and, separately, the best value (`better(value, best)` decides).
+   * Returns the previous record (or null).
+   */
+  submitChallenge(id, stars, value, better) {
+    const prev = this.challenge(id);
+    const next = { stars: Math.max(stars, prev ? prev.stars : 0), best: prev ? prev.best : null };
+    if (value !== null && value !== undefined && better(value, next.best)) next.best = value;
+    this.data.challenges[id] = next;
+    this.save();
     return prev;
   }
 }
