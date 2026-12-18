@@ -94,3 +94,16 @@ test('gamepad triggers, brake and button presses fire once', () => {
   const next = readGamepad(pad([0, 0, 0, 0], [2, 12]), held.pressed);
   assert.deepEqual(next.actions, ['gear', 'ringRun']);
 });
+
+test('keyboard pitch builds up while held and snaps back on release', async () => {
+  const { rampKeyAxis } = await import('../docs/js/input.js');
+  const dt = 1 / 60;
+  let v = rampKeyAxis(0, 1, dt);
+  assert.equal(v, 0.25, 'first frame of a tap is a quarter');
+  for (let i = 0; i < 18; i++) v = rampKeyAxis(v, 1, dt); // 0.3 s held
+  assert.ok(v > 0.6 && v < 0.65, `0.3 s: ${v}`);
+  for (let i = 0; i < 30; i++) v = rampKeyAxis(v, 1, dt);
+  assert.equal(v, 1, 'full deflection after 0.6 s');
+  assert.equal(rampKeyAxis(v, 0, dt), 0, 'release');
+  assert.equal(rampKeyAxis(v, -1, dt), -0.25, 'reversal starts small the other way');
+});

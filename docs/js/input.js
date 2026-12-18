@@ -4,6 +4,20 @@
 
 export const GAMEPAD_DEADZONE = 0.12;
 
+/**
+ * Finer keyboard control: a held key's input starts at `start` and builds to full deflection at
+ * `rate` per second (default 0.25 -> 1.0 in 0.6 s). A tap is a small nudge (for the flare), a long
+ * hold still gives full rate. Release or reversal snaps back so the response never lags.
+ *  current: last output, target: -1, 0 or +1 from the keys.
+ */
+export function rampKeyAxis(current, target, dt, { start = 0.25, rate = 1.25 } = {}) {
+  if (target === 0) return 0;
+  const sign = Math.sign(target);
+  const mag = Math.sign(current) === sign ? Math.abs(current) : 0;
+  const next = mag === 0 ? start : Math.min(1, mag + rate * dt);
+  return sign * next;
+}
+
 // Standard-mapping button indices -> game actions fired on press.
 export const GAMEPAD_BUTTON_ACTIONS = {
   1: 'flaps',        // B / Circle

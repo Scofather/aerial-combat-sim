@@ -49,7 +49,7 @@ Customize the world and physics in real time without pausing your flight:
 
 | Action | Desktop Keyboard / Mouse | Mobile / Tablet Touch |
 | :--- | :--- | :--- |
-| **Pitch Up / Down** | `S` / `W` or `↓` / `↑` | Left Virtual Stick (Vertical) |
+| **Pitch Up / Down** | `S` / `W` or `↓` / `↑` (tap = small nudge, hold builds to full rate in 0.6 s) | Left Virtual Stick (Vertical) |
 | **Roll Left / Right** | `A` / `D` or `←` / `→` | Left Virtual Stick (Horizontal) |
 | **Rudder / Nosewheel** | `Q` / `E` | Auto-coordinated ground steering |
 | **Throttle / Afterburner** | `Shift` (Up) / `Ctrl` (Down) or Mouse Wheel | Throttle Bar Slider |

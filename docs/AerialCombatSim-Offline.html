@@ -4982,6 +4982,20 @@ function approachSpeed(stallSpeedMs) {
 // be unit tested with plain objects.
 const GAMEPAD_DEADZONE = 0.12;
 
+/**
+ * Finer keyboard control: a held key's input starts at `start` and builds to full deflection at
+ * `rate` per second (default 0.25 -> 1.0 in 0.6 s). A tap is a small nudge (for the flare), a long
+ * hold still gives full rate. Release or reversal snaps back so the response never lags.
+ *  current: last output, target: -1, 0 or +1 from the keys.
+ */
+function rampKeyAxis(current, target, dt, { start = 0.25, rate = 1.25 } = {}) {
+  if (target === 0) return 0;
+  const sign = Math.sign(target);
+  const mag = Math.sign(current) === sign ? Math.abs(current) : 0;
+  const next = mag === 0 ? start : Math.min(1, mag + rate * dt);
+  return sign * next;
+}
+
 // Standard-mapping button indices -> game actions fired on press.
 const GAMEPAD_BUTTON_ACTIONS = {
   1: 'flaps',        // B / Circle
@@ -6051,9 +6065,12 @@ class FlightSandboxGame {
     body.brakes01 = braking ? 1.0 : 0.0;
 
     // Pitch, Roll, Yaw
-    let pitch = 0;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitch += 1;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitch -= 1;
+    let pitchKeys = 0;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitchKeys += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitchKeys -= 1;
+    // Pitch keys build up while held (tap = small nudge, hold = full rate)
+    this.keyPitch = rampKeyAxis(this.keyPitch || 0, pitchKeys, dt);
+    let pitch = this.keyPitch;
 
     let roll = 0;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) roll += 1;

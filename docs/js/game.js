@@ -13,7 +13,7 @@ import { updateFormationWingman } from './ai.js';
 import { AvionicsHUD } from './hud.js';
 import { scoreLanding, stallSpeed, RingRun, Records, formatRunTime, formatDelta } from './scoring.js';
 import { APPROACHES, findApproach, approachSpeed, papiUnits, papiColors } from './approach.js';
-import { readGamepad } from './input.js';
+import { readGamepad, rampKeyAxis } from './input.js';
 
 const FIXED_DT = 1.0 / 60.0;
 
@@ -1008,9 +1008,12 @@ class FlightSandboxGame {
     body.brakes01 = braking ? 1.0 : 0.0;
 
     // Pitch, Roll, Yaw
-    let pitch = 0;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitch += 1;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitch -= 1;
+    let pitchKeys = 0;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitchKeys += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitchKeys -= 1;
+    // Pitch keys build up while held (tap = small nudge, hold = full rate)
+    this.keyPitch = rampKeyAxis(this.keyPitch || 0, pitchKeys, dt);
+    let pitch = this.keyPitch;
 
     let roll = 0;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) roll += 1;
