@@ -116,10 +116,12 @@ test('control settings load, validate and save', () => {
   const storage = memStorage();
   assert.deepEqual(loadControls(storage), DEFAULT_CONTROLS);
   saveControls(storage, { invertPitch: true, gradualKeys: false, stickResponse: 'smooth', showGhost: false });
-  assert.deepEqual(loadControls(storage), { invertPitch: true, gradualKeys: false, stickResponse: 'smooth', showGhost: false });
+  assert.deepEqual(loadControls(storage), { ...DEFAULT_CONTROLS, invertPitch: true, gradualKeys: false, stickResponse: 'smooth', showGhost: false });
+  saveControls(storage, { ...DEFAULT_CONTROLS, tilt: true, stickSide: 'left', haptics: false });
+  assert.deepEqual(loadControls(storage), { ...DEFAULT_CONTROLS, tilt: true, stickSide: 'left', haptics: false });
   saveControls(storage, { invertPitch: true });
   assert.equal(loadControls(storage).showGhost, true, 'older saves get the ghost default');
-  storage.setItem('archipelagoFlightSandbox.controls.v1', '{"invertPitch":"yes","stickResponse":"wild"}');
+  storage.setItem('archipelagoFlightSandbox.controls.v1', '{"invertPitch":"yes","stickResponse":"wild","stickSide":"middle","tilt":1}');
   assert.deepEqual(loadControls(storage), DEFAULT_CONTROLS, 'bad values fall back to defaults');
   storage.setItem('archipelagoFlightSandbox.controls.v1', '{not json');
   assert.deepEqual(loadControls(storage), DEFAULT_CONTROLS);

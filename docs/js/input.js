@@ -50,7 +50,10 @@ export function shapeAxis(v, deadzone = GAMEPAD_DEADZONE, expo = 0.5) {
 /** Stick response presets offered in the Lab's Controls panel. */
 export const STICK_RESPONSES = { linear: 0, default: 0.5, smooth: 0.8 };
 
-export const DEFAULT_CONTROLS = { invertPitch: false, gradualKeys: true, stickResponse: 'default', showGhost: true };
+export const DEFAULT_CONTROLS = {
+  invertPitch: false, gradualKeys: true, stickResponse: 'default', showGhost: true,
+  tilt: false, stickSide: 'right', haptics: true
+};
 const CONTROLS_KEY = 'archipelagoFlightSandbox.controls.v1';
 
 /** Control settings from `storage` (localStorage), falling back to defaults for anything missing or invalid. */
@@ -62,6 +65,9 @@ export function loadControls(storage) {
     if (typeof saved.invertPitch === 'boolean') out.invertPitch = saved.invertPitch;
     if (typeof saved.gradualKeys === 'boolean') out.gradualKeys = saved.gradualKeys;
     if (typeof saved.showGhost === 'boolean') out.showGhost = saved.showGhost;
+    if (typeof saved.tilt === 'boolean') out.tilt = saved.tilt;
+    if (typeof saved.haptics === 'boolean') out.haptics = saved.haptics;
+    if (saved.stickSide === 'left' || saved.stickSide === 'right') out.stickSide = saved.stickSide;
     if (saved.stickResponse in STICK_RESPONSES) out.stickResponse = saved.stickResponse;
   } catch (_) { /* private mode or corrupt entry: defaults */ }
   return out;

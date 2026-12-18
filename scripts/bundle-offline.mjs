@@ -22,6 +22,7 @@ const moduleOrder = [
   'js/input.js',
   'js/challenges.js',
   'js/ghost.js',
+  'js/touch.js',
   'js/game.js'
 ];
 

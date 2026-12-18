@@ -7,6 +7,7 @@ An open-world **3D Sandbox Flying Game** (WebGL + automatic Software 3D fallback
 - **Play Live in Browser (GitHub Pages):** [https://scofather.github.io/aerial-combat-sim/](https://scofather.github.io/aerial-combat-sim/)
 - **One-Click Offline Game Zip (`.zip`):** [Download `AerialCombatSim-Game-Bundle.zip`](https://github.com/Scofather/aerial-combat-sim/raw/main/docs/downloads/AerialCombatSim-Game-Bundle.zip) *(includes standalone single-file `AerialCombatSim-Offline.html` — open in any browser to play 100% offline on Windows, macOS, Linux, Android, or iOS)*
 - **Direct Standalone `.html` File:** [`AerialCombatSim-Offline.html`](https://scofather.github.io/aerial-combat-sim/AerialCombatSim-Offline.html) *(or click "Download Offline Game" right inside the Hangar screen)*
+- **Install on your phone:** open the live link in Chrome on Android → **⋮** menu → **Install app** (or **Add to Home screen**). It opens fullscreen in landscape and works offline after the first visit. On iPhone: Safari → Share → **Add to Home Screen**.
 - **GitHub Releases & C# Packages:** [Latest Release (`v2.0.0`)](https://github.com/Scofather/aerial-combat-sim/releases/latest)
 
 ---
@@ -71,6 +72,15 @@ Landing challenges start trimmed on the glidepath at approach speed (1.3× stall
 - **Gradual Keys:** on, a held pitch key builds to full rate in 0.6 s; off, keys give full rate at once.
 - **Stick Response:** `Linear`, `Default` or `Smooth` (more precision near centre) for gamepad sticks.
 - Shows the connected gamepad and its button map. Settings are saved in the browser.
+- **On a phone:** **Tilt to Fly** (steer by tilting the phone; **Level Tilt Here** sets how you hold it as straight-and-level), **Stick** side (right or left thumb) and **Haptics** on / off.
+
+### 9. Phone Play
+- Installable app (PWA) with a home-screen icon, fullscreen landscape and an offline cache.
+- **Floating flight stick:** put your thumb down anywhere on the stick side and it centres under it; pull back for nose up. **Throttle:** drag up or down anywhere on the bar, with a click you can feel at every 25%.
+- Big **GEAR / FLAPS / BRAKE / SMOKE** buttons, **CAM**, and a **RETRY** button during challenges. Score cards get a **Retry** or **Go again** button.
+- Banners say "tap" instead of naming keys. The HUD and minimap shrink to clear your thumbs, and the Sandbox Lab opens as a side sheet that pauses the flight.
+- Holding the phone upright pauses flying with a "turn your phone sideways" prompt.
+- Vibration on ring passes, touchdowns (harder landing, bigger thump), stall warnings and challenge stars.
 
 ---
 
@@ -78,21 +88,21 @@ Landing challenges start trimmed on the glidepath at approach speed (1.3× stall
 
 | Action | Desktop Keyboard / Mouse | Mobile / Tablet Touch |
 | :--- | :--- | :--- |
-| **Pitch Up / Down** | `S` / `W` or `↓` / `↑` (tap = small nudge, hold builds to full rate in 0.6 s) | Left Virtual Stick (Vertical) |
-| **Roll Left / Right** | `A` / `D` or `←` / `→` | Left Virtual Stick (Horizontal) |
+| **Pitch Up / Down** | `S` / `W` or `↓` / `↑` (tap = small nudge, hold builds to full rate in 0.6 s) | Floating stick, up / down (or tilt) |
+| **Roll Left / Right** | `A` / `D` or `←` / `→` | Floating stick, left / right (or tilt) |
 | **Rudder / Nosewheel** | `Q` / `E` | Auto-coordinated ground steering |
-| **Throttle / Afterburner** | `Shift` (Up) / `Ctrl` (Down) or Mouse Wheel | Throttle Bar Slider |
+| **Throttle / Afterburner** | `Shift` (Up) / `Ctrl` (Down) or Mouse Wheel | Drag the throttle bar |
 | **Landing Gear** | `G` | `GEAR` Button |
 | **Flaps (`0% / 50% / 100%`)** | `F` | `FLAPS` Button |
 | **Wheel & Air Brakes** | `B` or `Space` | `BRAKE` Button |
 | **Airshow Smoke** | `K` | `SMOKE` Button |
 | **Timed Ring Run (line up at gate 1)** | `T` | `Ring Run Start` in Sandbox Lab |
-| **Retry Challenge** | `C` | `Retry` in Sandbox Lab → Challenges |
+| **Retry Challenge** | `C` | `RETRY` button or the score card's Retry |
 | **Level Wings / Recover** | `R` | `Level Attitude` in Sandbox Lab |
-| **Toggle Live Sandbox Lab** | `Tab` | `SANDBOX LAB` Top Button |
-| **Cycle Camera / Hide HUD** | `V` (Chase, Cockpit, Wide, Cinematic) / `H` | `CAM` Top Button |
+| **Toggle Live Sandbox Lab** | `Tab` | `LAB` Top Button |
+| **Cycle Camera / Hide HUD** | `V` (Chase, Cockpit, Wide, Cinematic) / `H` | `CAM` Button |
 | **Toggle Mouse Yoke** | `M` | — |
-| **Hangar & Download Menu** | `Esc` or `P` | `HANGAR` Top Button |
+| **Hangar & Download Menu** | `Esc` or `P` | `MENU` Top Button |
 
 **Gamepad** (Xbox, PlayStation and most USB pads; press any button if it isn't detected):
 
