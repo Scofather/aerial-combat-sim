@@ -124,3 +124,19 @@ export function findApproach(position, velocity) {
 export function approachSpeed(stallSpeedMs) {
   return stallSpeedMs * 1.3;
 }
+
+/**
+ * Head- and crosswind components (m/s) of the steady wind `env` (windSpeed, windDirDeg) for travel
+ * along unit `heading` {x, z}. headwind > 0 is on the nose; crossFromRight > 0 blows from the
+ * pilot's right (facing +z the pilot's right is -x).
+ */
+export function windComponents(env, heading) {
+  const rad = (env.windDirDeg || 0) * DEG;
+  const wx = Math.sin(rad) * (env.windSpeed || 0);
+  const wz = Math.cos(rad) * (env.windSpeed || 0);
+  const right = { x: -heading.z, z: heading.x };
+  return {
+    headwind: -(wx * heading.x + wz * heading.z),
+    crossFromRight: -(wx * right.x + wz * right.z)
+  };
+}

@@ -62,6 +62,28 @@ export const TIME_PRESETS = {
   }
 };
 
+/**
+ * Time-of-day palette adjusted for the weather: fog (env.visibilityM) thickens the distance fog,
+ * greys it, and washes the sky and sun toward it. Adds fogDensity and fogMax for the shaders.
+ */
+function weatherPalette(base, env) {
+  const vis = env && env.visibilityM > 0 ? env.visibilityM : 0;
+  if (!vis) return { ...base, fogDensity: 0.000056, fogMax: 0.94 };
+  const lum = base.fog[0] * 0.3 + base.fog[1] * 0.59 + base.fog[2] * 0.11;
+  const fog = base.fog.map((c) => c + (lum * 1.02 - c) * 0.6);
+  const toward = (col, k) => col.map((c, i) => c + (fog[i] - c) * k);
+  return {
+    ...base,
+    fog,
+    zenith: toward(base.zenith, 0.85),
+    horizon: toward(base.horizon, 0.97),
+    nadir: toward(base.nadir, 0.9),
+    sunColor: base.sunColor.map((c) => c * 0.55),
+    fogDensity: 3.0 / vis,   // ~95% fogged at the visibility distance
+    fogMax: 0.995
+  };
+}
+
 function buildRunwayLightsList() {
   const lights = [];
   // 1. Emerald Bay Main Runway Edge + Approach Threshold Lights
@@ -184,6 +206,8 @@ uniform float uIsOcean;
 uniform float uUnlit;
 uniform float uAlpha;
 uniform float uTime;
+uniform float uFogDensity;
+uniform float uFogMax;
 
 void main() {
   if (uUnlit > 0.5) {
@@ -218,8 +242,8 @@ void main() {
   }
 
   float dist = length(vWorldPos - uCamPos);
-  float fogAmt = 1.0 - exp(-dist * 0.000056);
-  vec3 finalCol = mix(lit, uFogColor, clamp(fogAmt, 0.0, 0.94));
+  float fogAmt = 1.0 - exp(-dist * uFogDensity);
+  vec3 finalCol = mix(lit, uFogColor, clamp(fogAmt, 0.0, uFogMax));
 
   gl_FragColor = vec4(finalCol, uAlpha);
 }
@@ -374,7 +398,7 @@ class WebGLFlightRenderer {
     const aspect = w / Math.max(1, h);
     const fovRad = (state.fovDeg || 64) * (Math.PI / 180);
 
-    const pal = TIME_PRESETS[state.timeOfDay] || TIME_PRESETS.noon;
+    const pal = weatherPalette(TIME_PRESETS[state.timeOfDay] || TIME_PRESETS.noon, state.env);
     const camPos = state.camera.pos;
     const camTarget = Vec3.add(camPos, state.camera.forward);
     const camRight = Vec3.normalizeSafe(Vec3.cross(state.camera.forward, state.camera.up), { x: -1, y: 0, z: 0 });
@@ -435,6 +459,8 @@ class WebGLFlightRenderer {
     gl.uniform3fv(locAmb, pal.ambientSky);
     gl.uniform3fv(locFog, pal.fog);
     gl.uniform1f(locTime, timeSec);
+    gl.uniform1f(gl.getUniformLocation(this.litProg, 'uFogDensity'), pal.fogDensity);
+    gl.uniform1f(gl.getUniformLocation(this.litProg, 'uFogMax'), pal.fogMax);
     gl.uniform1f(locUnlit, 0.0);
     gl.uniform1f(locAlpha, 1.0);
 
@@ -510,6 +536,21 @@ class WebGLFlightRenderer {
     }
     for (let i = 0; i < state.wingmen.length; i++) {
       renderAircraft(state.wingmen[i], true);
+    }
+
+    // Ghost replay: see-through, and it never hides what is behind it
+    if (state.ghost) {
+      const g = state.ghost;
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.uniform1f(locAlpha, 0.36);
+      Mat4.fromRotationTranslationScale(this.modelMat, g.orientation, g.position, 1.0);
+      this.drawLitMesh(this.meshes.wingman[g.specId] || this.meshes.wingman.ModernJet, locModel, this.modelMat);
+      if (g.gearDown) this.drawLitMesh(g.specId === 'BushProp' ? this.meshes.gearTundra : this.meshes.gearStd, locModel, this.modelMat);
+      gl.uniform1f(locAlpha, 1.0);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
     }
 
     // Translucent Cloud Deck
@@ -763,7 +804,7 @@ class SoftwareFlightRenderer {
       this.canvas.height = h;
     }
 
-    const pal = TIME_PRESETS[state.timeOfDay] || TIME_PRESETS.noon;
+    const pal = weatherPalette(TIME_PRESETS[state.timeOfDay] || TIME_PRESETS.noon, state.env);
     const toCss = (rgb) => `rgb(${Math.round(rgb[0] * 255)},${Math.round(rgb[1] * 255)},${Math.round(rgb[2] * 255)})`;
 
     const ctx = this.ctx;
@@ -851,7 +892,7 @@ class SoftwareFlightRenderer {
         const litG = pal.ambientSky[1] * 0.8 + pal.sunColor[1] * sunL * 0.78;
         const litB = pal.ambientSky[2] * 0.8 + pal.sunColor[2] * sunL * 0.78;
         const avgDist = Math.max(0, (d1 + d2 + d3) * 0.3333 + nearDist);
-        const fog = Math.min(0.88, 1.0 - Math.exp(-avgDist * 0.00006));
+        const fog = Math.min(pal.fogMax < 0.95 ? 0.88 : pal.fogMax, 1.0 - Math.exp(-avgDist * pal.fogDensity));
         fr = Math.min(255, Math.round((r * litR) * (1 - fog) + fogR * fog));
         fg = Math.min(255, Math.round((g * litG) * (1 - fog) + fogG * fog));
         fb = Math.min(255, Math.round((b * litB) * (1 - fog) + fogB * fog));
@@ -938,6 +979,10 @@ class SoftwareFlightRenderer {
 
     if (state.cameraMode !== 'cockpit') addActor(state.player, false);
     for (let i = 0; i < state.wingmen.length; i++) addActor(state.wingmen[i], true);
+    if (state.ghost) {
+      const g = state.ghost;
+      pushMesh(this.meshes.wingman[g.specId] || this.meshes.wingman.ModernJet, g.orientation, g.position, 1.0, 0.36, false, -30);
+    }
 
     drawList.sort((a, b) => b.dist - a.dist);
     for (let i = 0; i < drawList.length; i++) {

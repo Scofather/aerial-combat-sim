@@ -952,3 +952,8 @@ kbd {
   text-overflow: ellipsis;
   min-width: 0;
 }
+
+#toggle-ghost {
+  width: 100%;
+  margin-top: 8px;
+}

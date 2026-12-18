@@ -13,9 +13,10 @@ import { FlightAudio } from './audio.js';
 import { updateFormationWingman } from './ai.js';
 import { AvionicsHUD } from './hud.js';
 import { scoreLanding, stallSpeed, RingRun, Records, formatRunTime, formatDelta } from './scoring.js';
-import { APPROACHES, findApproach, approachSpeed, papiUnits, papiColors } from './approach.js';
+import { APPROACHES, findApproach, approachSpeed, papiUnits, papiColors, windComponents } from './approach.js';
 import { readGamepad, rampKeyAxis, loadControls, saveControls, STICK_RESPONSES } from './input.js';
-import { CHALLENGES, challengeById, starString, evaluateLanding, evaluateRun, isBetter } from './challenges.js';
+import { CHALLENGES, challengeById, starString, evaluateLanding, evaluateRun, isBetter, weatherFor, windDirFromBearing } from './challenges.js';
+import { GhostRecorder, GhostStore, sampleGhost } from './ghost.js';
 
 const FIXED_DT = 1.0 / 60.0;
 
@@ -74,6 +75,11 @@ class FlightSandboxGame {
     let storage = null;
     try { storage = window.localStorage; } catch (_) { /* storage blocked: records last this visit only */ }
     this.records = new Records(storage);
+    // Ghost replays: best path per ring run / challenge; ghostRun records the current attempt.
+    this.ghosts = new GhostStore(storage);
+    this.ghostRun = null;
+    this.ghost = null;           // pose drawn by the renderers, or null
+    this.savedWeather = null;    // Lab weather to restore after a challenge's own weather
     this.storage = storage;
     this.controls = loadControls(storage);
     this.challenge = null;          // { def } while a challenge is being flown
@@ -360,7 +366,8 @@ class FlightSandboxGame {
     windSlider.addEventListener('input', () => {
       this.env.windSpeed = parseFloat(windSlider.value);
       this.env.turbulence = Math.min(0.45, 0.05 + (this.env.windSpeed / 28) * 0.35);
-      document.getElementById('val-wind').textContent = `${Math.round(this.env.windSpeed)} m/s`;
+      if (this.challenge) this.challenge.weatherChanged = true;
+      this.syncWindReadout();
     });
 
     document.getElementById('toggle-rings').addEventListener('click', (e) => {
@@ -405,9 +412,11 @@ class FlightSandboxGame {
       gravSlider.value = '1.0';
       thrustSlider.value = '1.0';
       windSlider.value = '4';
+      if (this.challenge) this.challenge.weatherChanged = true;
+      this.savedWeather = null;
       document.getElementById('val-gravity').textContent = '1.00x';
       document.getElementById('val-thrust').textContent = '1.00x';
-      document.getElementById('val-wind').textContent = '4 m/s';
+      this.syncWindReadout();
       document.getElementById('toggle-thermals').classList.add('active');
       document.getElementById('toggle-thermals').textContent = 'Thermals: ON';
       this.showBanner('PHYSICS & WEATHER RESET TO EARTH STANDARD', 1700);
@@ -571,14 +580,17 @@ class FlightSandboxGame {
     body.onGround = false;
     body.flaps01 = flaps;
     body.trimAoaRad = rawAoa;
-    // `speed` is airspeed: add the steady wind so a headwind doesn't leave the aircraft fast and ballooning.
+    // `speed` is airspeed. Fly a ground track straight down the approach: crab into the steady
+    // wind so the crosswind doesn't drift the aircraft off the centreline.
     const wind = sampleAtmosphereWind(pos, this.env, this.elapsedTime);
-    body.velocity = {
-      x: dir.x * speed * Math.cos(gamma) + wind.x,
-      y: -speed * Math.sin(gamma),
-      z: dir.z * speed * Math.cos(gamma) + wind.z
-    };
-    body.orientation = Quat.lookRotation({ x: dir.x * Math.cos(pitch), y: Math.sin(pitch), z: dir.z * Math.cos(pitch) }, { x: 0, y: 1, z: 0 });
+    const perp = { x: -dir.z, z: dir.x };
+    const wAlong = wind.x * dir.x + wind.z * dir.z;
+    const wAcross = wind.x * perp.x + wind.z * perp.z;
+    const vh = speed * Math.cos(gamma);
+    const ground = wAlong + Math.sqrt(Math.max(0, vh * vh - wAcross * wAcross));
+    body.velocity = { x: dir.x * ground, y: -speed * Math.sin(gamma), z: dir.z * ground };
+    const air = Vec3.normalizeSafe({ x: dir.x * ground - wind.x, y: 0, z: dir.z * ground - wind.z }, { x: dir.x, y: 0, z: dir.z });
+    body.orientation = Quat.lookRotation({ x: air.x * Math.cos(pitch), y: Math.sin(pitch), z: air.z * Math.cos(pitch) }, { x: 0, y: 1, z: 0 });
     this.player.throttle = throttle;
     return a;
   }
@@ -912,6 +924,7 @@ class FlightSandboxGame {
     const info = body.onGround ? null : findApproach(body.position, body.velocity);
     if (info) {
       info.targetSpeedMs = approachSpeed(stallSpeed(body.spec, body.flaps01, body.telemetry.airDensity || 1.225));
+      info.wind = windComponents(this.env, info.approach.heading);
     }
     this.approachInfo = info;
 
@@ -1030,6 +1043,7 @@ class FlightSandboxGame {
     if (this.ringsEnabled) {
       this.checkSkyRings();
     }
+    this.stepGhost();
 
     this.stepParticles(dt);
 
@@ -1219,6 +1233,8 @@ class FlightSandboxGame {
     const def = challengeById(id);
     if (!def || !this.inFlight) return;
     this.lastChallengeId = id;
+    this.cancelChallenge(null);
+    this.applyChallengeWeather(def);
     this.selectSpec(def.aircraft);
     if (def.kind === 'ringRun') {
       this.teleportToLocation('ringStart', false, { forChallenge: true });
@@ -1228,7 +1244,9 @@ class FlightSandboxGame {
         heightAboveField: def.heightAboveField, engineOut: def.engineOut
       });
     }
-    this.challenge = { def };
+    this.challenge = { def, weatherChanged: false };
+    // Ring runs start their ghost at gate 1 (checkSkyRings); landings from the start.
+    if (def.kind === 'landing') this.beginGhost(`challenge:${def.id}`, 'landing');
     this.showBanner(`CHALLENGE · ${def.title.toUpperCase()} — ${def.brief.toUpperCase()}`, 4200);
     this.updateTopChips();
     this.renderChallengeList();
@@ -1242,6 +1260,8 @@ class FlightSandboxGame {
   cancelChallenge(message) {
     if (!this.challenge) return;
     this.challenge = null;
+    this.endGhost(false);
+    this.restoreWeather();
     if (message) this.showBanner(message, 2000);
     this.updateTopChips();
     this.renderChallengeList();
@@ -1251,20 +1271,25 @@ class FlightSandboxGame {
   completeChallenge(result) {
     if (!this.challenge) return;
     const def = this.challenge.def;
+    const weatherChanged = this.challenge.weatherChanged;
     this.challenge = null;
-    const tainted = this.env.gravityScale !== 1 || this.env.thrustScale !== 1;
+    const tainted = this.env.gravityScale !== 1 || this.env.thrustScale !== 1 || weatherChanged;
+    const recordValue = result.failed ? null : result.value;
+    let ghostSaved = false;
     const isRun = def.kind === 'ringRun';
     const valueText = result.value === null || result.value === undefined ? '—' : (isRun ? formatRunTime(result.value) : String(result.value));
     let tag;
     let tagClass = result.stars >= 2 ? '' : (result.stars === 1 ? 'warn' : 'bad');
     if (tainted) {
-      tag = 'LAB PHYSICS CHANGED — NOT RECORDED';
+      tag = weatherChanged ? 'LAB WIND CHANGED — NOT RECORDED' : 'LAB PHYSICS CHANGED — NOT RECORDED';
       tagClass = 'warn';
+      this.endGhost(false);
     } else {
-      const prev = this.records.submitChallenge(def.id, result.stars, result.value, (v, b) => isBetter(def, v, b));
+      const prev = this.records.submitChallenge(def.id, result.stars, recordValue, (v, b) => isBetter(def, v, b));
+      ghostSaved = this.endGhost(isBetter(def, recordValue, prev ? prev.best : null));
       if (result.stars === 0) tag = result.reason || 'NO STARS';
       else if (!prev || result.stars > prev.stars) tag = prev ? 'NEW STAR RECORD' : 'COMPLETE';
-      else if (isBetter(def, result.value, prev.best)) tag = 'PERSONAL BEST';
+      else if (isBetter(def, recordValue, prev.best)) tag = 'PERSONAL BEST';
       else tag = 'COMPLETE';
     }
     const rows = isRun
@@ -1274,7 +1299,9 @@ class FlightSandboxGame {
     if (record && record.best !== null && record.best !== undefined) {
       rows.push(['Best', isRun ? formatRunTime(record.best) : String(record.best), starString(record.stars)]);
     }
-    this.showScoreCard(`CHALLENGE · ${def.title.toUpperCase()}`, starString(result.stars), tag, tagClass, rows, 'PRESS [C] OR D-PAD DOWN TO RETRY', 10000);
+    const footer = ghostSaved ? 'GHOST SAVED · PRESS [C] OR D-PAD DOWN TO RETRY' : 'PRESS [C] OR D-PAD DOWN TO RETRY';
+    this.showScoreCard(`CHALLENGE · ${def.title.toUpperCase()}`, starString(result.stars), tag, tagClass, rows, footer, 10000);
+    this.restoreWeather();
     this.updateTopChips();
     this.renderChallengeList();
   }
@@ -1298,6 +1325,72 @@ class FlightSandboxGame {
     document.getElementById('challenge-star-total').textContent = `${total}/${CHALLENGES.length * 3} ★`;
   }
 
+  // ---- Challenge weather ------------------------------------------------------------------
+
+  /** Sets the challenge's fixed wind, gusts and visibility, remembering the Lab's own. */
+  applyChallengeWeather(def) {
+    const w = weatherFor(def);
+    if (!this.savedWeather) {
+      const e = this.env;
+      this.savedWeather = { windSpeed: e.windSpeed, windDirDeg: e.windDirDeg, turbulence: e.turbulence, visibilityM: e.visibilityM || 0 };
+    }
+    this.env.windSpeed = w.windSpeed;
+    this.env.windDirDeg = windDirFromBearing(w.windFromDeg);
+    this.env.turbulence = w.turbulence;
+    this.env.visibilityM = w.visibilityM || 0;
+    this.syncWindReadout();
+  }
+
+  restoreWeather() {
+    if (!this.savedWeather) return;
+    Object.assign(this.env, this.savedWeather);
+    this.savedWeather = null;
+    this.syncWindReadout();
+  }
+
+  /** Wind slider and label, e.g. "10 m/s 060°". */
+  syncWindReadout() {
+    const slider = document.getElementById('slider-wind');
+    if (slider) slider.value = String(this.env.windSpeed);
+    const from = Math.round(((180 - (this.env.windDirDeg || 0)) % 360 + 360) % 360) || 360;
+    const fog = this.env.visibilityM ? ' · FOG' : '';
+    const el = document.getElementById('val-wind');
+    el.textContent = `${Math.round(this.env.windSpeed)} m/s ${String(from).padStart(3, '0')}°${fog}`;
+    el.title = `Wind from ${String(from).padStart(3, '0')}° at ${Math.round(this.env.windSpeed)} m/s` +
+      (this.env.visibilityM ? `, visibility ${this.env.visibilityM} m` : '');
+  }
+
+  // ---- Ghost replays -----------------------------------------------------------------------
+
+  /** Starts recording the current attempt under `key` and loads the best ghost for it. */
+  beginGhost(key, kind) {
+    this.ghostRun = {
+      key, kind, t0: this.elapsedTime,
+      rec: new GhostRecorder(this.player.body.spec.id),
+      playback: this.ghosts.get(key)
+    };
+    this.ghost = null;
+  }
+
+  /** Ends the attempt; saves its recording when `save`. Returns true if a ghost was saved. */
+  endGhost(save) {
+    const run = this.ghostRun;
+    this.ghostRun = null;
+    this.ghost = null;
+    if (!run || !save) return false;
+    run.rec.sample(this.elapsedTime - run.t0, this.player.body);
+    return this.ghosts.put(run.key, run.rec.finish());
+  }
+
+  stepGhost() {
+    const run = this.ghostRun;
+    if (!run) return;
+    const t = this.elapsedTime - run.t0;
+    run.rec.sample(t, this.player.body);
+    const pose = this.controls.showGhost && run.playback ? sampleGhost(run.playback, t) : null;
+    this.ghost = pose ? { ...pose, specId: run.playback.specId } : null;
+  }
+
   // ---- Controls panel ---------------------------------------------------------------------
 
   bindChallengesAndControls() {
@@ -1306,6 +1399,21 @@ class FlightSandboxGame {
       if (btn) this.startChallenge(btn.dataset.challenge);
     });
     this.renderChallengeList();
+
+    const ghostBtn = document.getElementById('toggle-ghost');
+    const syncGhost = () => {
+      ghostBtn.classList.toggle('active', this.controls.showGhost);
+      ghostBtn.textContent = `Ghost Replay: ${this.controls.showGhost ? 'ON' : 'OFF'}`;
+    };
+    syncGhost();
+    ghostBtn.addEventListener('click', (e) => {
+      this.controls.showGhost = !this.controls.showGhost;
+      if (!this.controls.showGhost) this.ghost = null;
+      saveControls(this.storage, this.controls);
+      syncGhost();
+      e.currentTarget.blur();
+    });
+    this.syncWindReadout();
 
     const invertBtn = document.getElementById('toggle-invert-pitch');
     const gradualBtn = document.getElementById('toggle-gradual-keys');
@@ -1357,6 +1465,7 @@ class FlightSandboxGame {
 
   resetRingRun(message) {
     this.ringRun.reset();
+    if (this.ghostRun && this.ghostRun.kind === 'ring') this.endGhost(false);
     this.rings.forEach((r) => { r.passed = false; });
     this.nextRingIndex = 0;
     this.ringsCleared = 0;
@@ -1389,8 +1498,10 @@ class FlightSandboxGame {
       tag = 'LAB PHYSICS CHANGED';
       tagClass = 'warn';
       footer = 'RESET GRAVITY & THRUST TO 1.00X TO SET A RECORD';
+      this.endGhost(false);
     } else {
       const prev = this.records.submitRun(specId, result.total, result.splits);
+      const ghostSaved = this.endGhost(prev === null || result.total < prev.total);
       if (prev === null) {
         tag = 'FIRST RUN';
         footer = 'PRESS [T] TO GO AGAIN';
@@ -1402,6 +1513,7 @@ class FlightSandboxGame {
         tagClass = 'warn';
         footer = `BEST ${formatRunTime(prev.total)}`;
       }
+      if (ghostSaved) footer = `GHOST SAVED · ${footer}`;
     }
     // Halfway and final splits give a feel for where the time went.
     const mid = Math.floor(result.splits.length / 2);
@@ -1421,6 +1533,10 @@ class FlightSandboxGame {
     if (env.gravityScale !== 1 || env.thrustScale !== 1) this.ringRun.tainted = true;
     const result = this.ringRun.pass(idx, this.elapsedTime);
     if (!result) return;
+    if (result.gate === 0) {
+      const key = this.challenge ? `challenge:${this.challenge.def.id}` : `ring:${this.player.body.spec.id}`;
+      this.beginGhost(key, 'ring');
+    }
 
     ring.passed = true;
     this.audio.playRingCollect();
