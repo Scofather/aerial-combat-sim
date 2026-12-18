@@ -741,6 +741,112 @@ kbd {
   opacity: 1;
 }
 
+/* Timed Sky Ring run clock (under the compass tape) */
+.run-timer {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(10, 16, 22, 0.84);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 3px 12px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+  z-index: 22;
+  pointer-events: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-timer strong {
+  color: var(--hud-green);
+  font-weight: 600;
+}
+
+.run-timer.hidden,
+.score-card.hidden {
+  display: none;
+}
+
+/* Landing score / ring run result card */
+.score-card {
+  position: absolute;
+  top: 136px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 32px));
+  background: var(--panel-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 12px 14px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  z-index: 23;
+  pointer-events: none;
+  animation: score-card-in 0.25s ease;
+}
+
+@keyframes score-card-in {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.score-card .sc-title {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.score-card .sc-headline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 8px;
+  color: var(--text-primary);
+}
+
+.score-card .sc-value {
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-card .sc-tag {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--hud-green);
+}
+
+.score-card .sc-tag.warn { color: var(--hud-amber); }
+.score-card .sc-tag.bad { color: var(--hud-red); }
+
+.score-card table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-card td {
+  padding: 2px 0;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.score-card td.sc-detail { color: var(--text-primary); }
+.score-card td.sc-pts { text-align: right; white-space: nowrap; }
+
+.score-card .sc-footer {
+  margin-top: 7px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--accent-steel);
+}
+
 @media (max-width: 920px) {
   .aircraft-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -796,6 +902,8 @@ kbd {
     </header>
 
     <div class="center-banner" id="center-banner" role="status" aria-live="polite"></div>
+    <div class="run-timer hidden" id="run-timer" aria-live="off"></div>
+    <section class="score-card hidden" id="score-card" role="status" aria-live="polite"></section>
 
     <!-- Live In-Flight Sandbox Lab Drawer -->
     <aside class="sandbox-drawer hidden" id="sandbox-drawer" aria-label="Live Sandbox Controls">
@@ -825,6 +933,7 @@ kbd {
           <button type="button" class="seg-btn" data-teleport="carrierApproach">Carrier Final</button>
           <button type="button" class="seg-btn" data-teleport="mountainStrip">Mountain Strip</button>
           <button type="button" class="seg-btn" data-teleport="highCruise">2,200m Cruise</button>
+          <button type="button" class="seg-btn" data-teleport="ringStart" title="Line up for a timed Sky Ring run [T]">Ring Run Start</button>
           <button type="button" class="seg-btn" id="btn-boost-alt">+600m Boost</button>
         </div>
       </div>
@@ -1544,6 +1653,19 @@ function sampleTerrainHeight(x, z) {
     }
   }
 
+  // 3. Keep open sea around the carrier and along its final-approach lane: without this, the
+  //    neighbouring island's slope rises through the flight deck (the deck read as terrain and the
+  //    arresting wires could never catch).
+  const cv = SANDBOX_LOCATIONS.carrier;
+  const cdx = (x - cv.x) / 190;
+  const cdz = (z - cv.z) / (z < cv.z ? 1100 : 420);
+  const cd = Math.hypot(cdx, cdz);
+  if (cd < 2 && h > -24) {
+    const t = cd <= 1 ? 1 : 1 - (cd - 1);
+    const carve = t * t * (3 - 2 * t);
+    h = h * (1 - carve) + -24 * carve;
+  }
+
   return h;
 }
 
@@ -1618,6 +1740,7 @@ class FlightPhysicsBody {
     this.flaps01 = 0.0;     // 0 = clean, 0.5 = takeoff, 1.0 = landing flaps
     this.brakes01 = 0.0;    // airbrake in flight + wheel brake on ground
     this.onGround = false;
+    this.airTime = 0;       // seconds since the wheels last touched anything
     this.surfaceType = 'air';
 
     this.telemetry = {
@@ -1862,8 +1985,10 @@ class FlightPhysicsBody {
       this.velocity.z = horizontalFwd.z * newGroundSpeed;
 
       // Fire touchdown event when transitioning from airborne -> wheels on ground
-      if (!prevOnGround && impactRate > 0.35 && eventCallbacks && eventCallbacks.onTouchdown) {
+      // (a feather-light touchdown after real flight counts too, not just a firm thump)
+      if (!prevOnGround && (impactRate > 0.35 || this.airTime > 1.0) && eventCallbacks && eventCallbacks.onTouchdown) {
         eventCallbacks.onTouchdown({
+          airTime: this.airTime,
           verticalSpeed: prevVerticalSpeed,
           surfaceType: surf.type,
           arrested: arrestDecel > 0,
@@ -1871,8 +1996,10 @@ class FlightPhysicsBody {
           speedKnots: newGroundSpeed * 1.94384
         });
       }
+      this.airTime = 0;
     } else {
       this.onGround = false;
+      this.airTime += fixedDt;
       this.surfaceType = 'air';
     }
 
@@ -4381,8 +4508,225 @@ class AvionicsHUD {
 }
 
 
+// --- js/scoring.js ---
+// Landing scores and timed Sky Ring runs. Pure logic with no DOM or renderer access, so it runs
+// under plain Node for tests; game.js feeds it touchdown data and ring passes.
+
+// Strips the game knows how to score. Runways lie along Z; landing direction is taken from velocity.
+const LANDING_STRIPS = {
+  mainRunway:    { name: 'EMERALD BAY RWY 36', centerX: 0,    zMin: -880,   zMax: 880,  halfWidth: 55 },
+  mountainStrip: { name: 'NORTH PEAK STRIP',   centerX: 0,    zMin: 8010,   zMax: 8890, halfWidth: 48 },
+  carrier:       { name: 'CVN-78 FLIGHT DECK', centerX: 2450, zMin: 1735,   zMax: 2065, halfWidth: 42 }
+};
+
+// 1 at or inside `best`, 0 at or beyond `worst`, linear between. Works for either direction.
+const ramp = (value, best, worst) => {
+  const t = (value - best) / (worst - best);
+  return Math.max(0, Math.min(1, 1 - t));
+};
+
+const fmt1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
+
+/**
+ * Level-flight stall speed (m/s) for `spec` at `flaps01` and `airDensity`, using the same lift model
+ * as FlightPhysicsBody: CLmax = liftSlope x stallAngle, x (1 + 0.24 x flaps), plus the flaps' 4.2 deg camber.
+ */
+function stallSpeed(spec, flaps01 = 0, airDensity = 1.225) {
+  const stallAoa = spec.stallAngleDeg * Math.PI / 180;
+  const clMax = spec.liftSlope * stallAoa * (1 + flaps01 * 0.24);
+  return Math.sqrt((2 * spec.massKg * 9.81) / (airDensity * spec.wingAreaM2 * clMax));
+}
+function gradeFor(total) {
+  if (total >= 90) return 'GREASER';
+  if (total >= 75) return 'GREAT';
+  if (total >= 55) return 'GOOD';
+  if (total >= 30) return 'FIRM';
+  return 'ROUGH';
+}
+
+/** Which scorable strip, if any, a touchdown at (x, z) on `surfaceType` belongs to. */
+function stripIdFor(surfaceType, x, z) {
+  if (surfaceType === 'carrier') return 'carrier';
+  if (surfaceType !== 'runway') return null;
+  return Math.abs(z - 8450) < 600 ? 'mountainStrip' : 'mainRunway';
+}
+
+/**
+ * Scores one touchdown out of 100.
+ * td: { surfaceType, gearDown, arrested, verticalSpeed (m/s, negative = down),
+ *       x, z, velocityZ (m/s), groundSpeed (m/s), stallSpeed (m/s, from stallSpeed()) }
+ * Returns { scored: false, reason } for touchdowns that can't be scored, otherwise
+ * { scored: true, stripId, stripName, total, grade, parts: [{ label, detail, points, max }] }.
+ */
+function scoreLanding(td) {
+  const stripId = stripIdFor(td.surfaceType, td.x, td.z);
+  if (!stripId) return { scored: false, reason: td.surfaceType === 'water' ? 'WATER' : 'OFF-AIRPORT' };
+
+  const strip = LANDING_STRIPS[stripId];
+  const sink = Math.abs(td.verticalSpeed);
+  const offset = td.x - strip.centerX;
+  const northbound = td.velocityZ >= 0;
+  const pastThreshold = northbound ? td.z - strip.zMin : strip.zMax - td.z;
+  const speedRatio = td.groundSpeed / Math.max(1, td.stallSpeed);
+
+  if (!td.gearDown) {
+    return {
+      scored: true, stripId, stripName: strip.name, total: 0, grade: 'BELLY LANDING',
+      parts: [{ label: 'Landing gear', detail: 'UP', points: 0, max: 100 }]
+    };
+  }
+
+  const parts = [];
+  // Side as the pilot sees it: travelling +z, +x is on the left (the body's right axis is -x).
+  const pilotRight = (td.velocityZ >= 0 ? -offset : offset) > 0;
+  const side = Math.abs(offset) < 0.5 ? 'on centreline' : `${fmt1(Math.abs(offset))} m ${pilotRight ? 'right' : 'left'}`;
+  const speedDetail = `${Math.round(td.groundSpeed * 1.94384)} kt (${speedRatio.toFixed(2)}× stall)`;
+
+  if (stripId === 'carrier') {
+    // Carrier landings are flown onto the deck: firm is normal, the wire is what counts.
+    parts.push({ label: 'Arresting wire', detail: td.arrested ? 'TRAPPED' : 'BOLTER', points: td.arrested ? 35 : 0, max: 35 });
+    parts.push({ label: 'Sink rate', detail: `${fmt1(sink)} m/s`, points: Math.round(30 * ramp(sink, 3.5, 7.5)), max: 30 });
+    parts.push({ label: 'Centreline', detail: side, points: Math.round(25 * ramp(Math.abs(offset), 2, 20)), max: 25 });
+    parts.push({ label: 'Speed', detail: speedDetail, points: Math.round(10 * speedScore(speedRatio)), max: 10 });
+  } else {
+    parts.push({ label: 'Sink rate', detail: `${fmt1(sink)} m/s`, points: Math.round(40 * ramp(sink, 0.8, 4.0)), max: 40 });
+    parts.push({ label: 'Centreline', detail: side, points: Math.round(25 * ramp(Math.abs(offset), 2, strip.halfWidth * 0.8)), max: 25 });
+    parts.push({ label: 'Touchdown zone', detail: zoneDetail(pastThreshold), points: Math.round(20 * zoneScore(pastThreshold)), max: 20 });
+    parts.push({ label: 'Speed', detail: speedDetail, points: Math.round(15 * speedScore(speedRatio)), max: 15 });
+  }
+
+  const total = parts.reduce((s, p) => s + p.points, 0);
+  return { scored: true, stripId, stripName: strip.name, total, grade: gradeFor(total), parts };
+}
+
+// Full marks 150-450 m past the threshold; short and long both lose points.
+function zoneScore(d) {
+  if (d < 0) return 0;
+  if (d < 150) return d / 150;
+  if (d <= 450) return 1;
+  return ramp(d, 450, 900);
+}
+
+function zoneDetail(d) {
+  if (d < 0) return `${Math.round(-d)} m SHORT`;
+  return `${Math.round(d)} m past threshold`;
+}
+
+// Full marks at 1.1-1.5x stall speed: slow enough to stop, with a margin above the stall.
+function speedScore(ratio) {
+  if (ratio < 1.1) return ramp(ratio, 1.1, 0.9);
+  if (ratio <= 1.5) return 1;
+  return ramp(ratio, 1.5, 2.1);
+}
+
+/** m:ss.cc */
+function formatRunTime(sec) {
+  const s = Math.max(0, sec);
+  const m = Math.floor(s / 60);
+  const rest = s - m * 60;
+  return `${m}:${rest < 10 ? '0' : ''}${rest.toFixed(2)}`;
+}
+function formatDelta(sec) {
+  return `${sec < 0 ? '−' : '+'}${Math.abs(sec).toFixed(2)}`;
+}
+
+/**
+ * A timed run through the Sky Ring gates, flown in order. The clock starts on gate 1 and stops
+ * on the last gate. Times use the game's simulation clock, so pausing stops the run too.
+ */
+class RingRun {
+  constructor(gateCount) {
+    this.gateCount = gateCount;
+    this.reset();
+  }
+
+  reset() {
+    this.running = false;
+    this.startTime = 0;
+    this.splits = [];      // seconds since start, one per gate passed
+    this.tainted = false;  // Lab physics changed during the run: time stands but isn't a record
+  }
+
+  /** Index of the gate that counts next. */
+  get nextGate() {
+    return this.running ? this.splits.length : 0;
+  }
+
+  elapsed(now) {
+    return this.running ? now - this.startTime : 0;
+  }
+
+  /**
+   * Records passing `gateIndex` at time `now`. Returns null when the gate isn't the next one,
+   * otherwise { gate, split, finished, total? }.
+   */
+  pass(gateIndex, now) {
+    if (gateIndex !== this.nextGate) return null;
+    if (!this.running) {
+      this.running = true;
+      this.startTime = now;
+    }
+    const split = now - this.startTime;
+    this.splits.push(split);
+    if (this.splits.length < this.gateCount) return { gate: gateIndex, split, finished: false };
+    const result = { gate: gateIndex, split, finished: true, total: split, splits: this.splits.slice(), tainted: this.tainted };
+    this.reset();
+    return result;
+  }
+}
+
+/**
+ * Best landing scores per strip and best ring runs per aircraft, kept in `storage`
+ * (window.localStorage in the game; any object with getItem/setItem in tests).
+ */
+class Records {
+  constructor(storage) {
+    this.storage = storage;
+    this.key = 'archipelagoFlightSandbox.records.v1';
+    this.data = { landings: {}, ringRuns: {} };
+    try {
+      const raw = storage && storage.getItem(this.key);
+      if (raw) Object.assign(this.data, JSON.parse(raw));
+    } catch (_) { /* private mode or corrupt entry: start fresh */ }
+  }
+
+  save() {
+    try { if (this.storage) this.storage.setItem(this.key, JSON.stringify(this.data)); } catch (_) { /* quota or private mode */ }
+  }
+
+  bestLanding(stripId) {
+    return this.data.landings[stripId] ?? null;
+  }
+
+  /** Stores `total` if it beats the best for `stripId`; returns the previous best (or null). */
+  submitLanding(stripId, total) {
+    const prev = this.bestLanding(stripId);
+    if (prev === null || total > prev) {
+      this.data.landings[stripId] = total;
+      this.save();
+    }
+    return prev;
+  }
+
+  bestRun(specId) {
+    return this.data.ringRuns[specId] ?? null;
+  }
+
+  /** Stores the run if it beats the best for `specId`; returns the previous best run (or null). */
+  submitRun(specId, total, splits) {
+    const prev = this.bestRun(specId);
+    if (prev === null || total < prev.total) {
+      this.data.ringRuns[specId] = { total, splits };
+      this.save();
+    }
+    return prev;
+  }
+}
+
+
 // --- js/game.js ---
 // Archipelago Flight Sandbox — Main 60 Hz Simulation Loop, Sandbox Flight Lab, Landings, Sky Rings & Controls
+
 
 
 
@@ -4432,6 +4776,11 @@ class FlightSandboxGame {
     this.rings = this.buildAerobaticRingsCourse();
     this.nextRingIndex = 0;
     this.ringsCleared = 0;
+    this.ringRun = new RingRun(this.rings.length);
+    let storage = null;
+    try { storage = window.localStorage; } catch (_) { /* storage blocked: records last this visit only */ }
+    this.records = new Records(storage);
+    this.scoreCardTimeout = null;
 
     this.balloons = this.buildScenicBalloons();
 
@@ -4697,12 +5046,14 @@ class FlightSandboxGame {
     const gravSlider = document.getElementById('slider-gravity');
     gravSlider.addEventListener('input', () => {
       this.env.gravityScale = parseFloat(gravSlider.value);
+      if (this.ringRun.running) this.ringRun.tainted = true;
       document.getElementById('val-gravity').textContent = `${this.env.gravityScale.toFixed(2)}x`;
     });
 
     const thrustSlider = document.getElementById('slider-thrust');
     thrustSlider.addEventListener('input', () => {
       this.env.thrustScale = parseFloat(thrustSlider.value);
+      if (this.ringRun.running) this.ringRun.tainted = true;
       document.getElementById('val-thrust').textContent = `${this.env.thrustScale.toFixed(2)}x`;
     });
 
@@ -4717,11 +5068,7 @@ class FlightSandboxGame {
       this.ringsEnabled = !this.ringsEnabled;
       e.currentTarget.classList.toggle('active', this.ringsEnabled);
       e.currentTarget.textContent = `Sky Rings: ${this.ringsEnabled ? 'ON' : 'OFF'}`;
-      if (this.ringsEnabled) {
-        this.rings.forEach((r) => { r.passed = false; });
-        this.nextRingIndex = 0;
-        this.ringsCleared = 0;
-      }
+      this.resetRingRun();
       this.updateTopChips();
       e.currentTarget.blur();
     });
@@ -4813,6 +5160,7 @@ class FlightSandboxGame {
   swapAircraftMidFlight(specId) {
     const newSpec = AircraftPresets[specId];
     if (!newSpec) return;
+    if (this.ringRun.running) this.resetRingRun('RING RUN CANCELLED — AIRCRAFT CHANGED');
     this.selectedSpecId = specId;
     document.querySelectorAll('.aircraft-card').forEach((el) => el.classList.toggle('selected', el.dataset.spec === specId));
     document.getElementById('live-aircraft-select').value = specId;
@@ -4894,8 +5242,29 @@ class FlightSandboxGame {
 
   teleportToLocation(locId, initialLaunch = false) {
     const spec = AircraftPresets[this.selectedSpecId] || AircraftPresets.BushProp;
+    this.resetRingRun();
+    this.hideScoreCard();
 
-    if (locId === 'carrierApproach') {
+    if (locId === 'ringStart') {
+      // Airborne, 900 m short of gate 1 and pointed through it toward gate 2.
+      if (!this.ringsEnabled) {
+        this.ringsEnabled = true;
+        const btn = document.getElementById('toggle-rings');
+        btn.classList.add('active');
+        btn.textContent = 'Sky Rings: ON';
+      }
+      const g0 = this.rings[0].position;
+      const g1 = this.rings[1].position;
+      const dir = Vec3.normalizeSafe({ x: g1.x - g0.x, y: 0, z: g1.z - g0.z });
+      const start = { x: g0.x - dir.x * 900, y: g0.y, z: g0.z - dir.z * 900 };
+      const speed = Math.max(spec.cruiseSpeed, spec.referenceSpeed * 1.3);
+      this.player = this.createActor(spec, start, 0, speed, false);
+      this.player.body.orientation = Quat.lookRotation(dir, { x: 0, y: 1, z: 0 });
+      this.player.body.velocity = Vec3.scale(dir, speed);
+      this.player.throttle = spec.id === 'Sailplane' ? 0.0 : 0.8;
+      const best = this.records.bestRun(spec.id);
+      this.showBanner(`RING RUN — CLOCK STARTS AT GATE 1${best ? ` · BEST ${formatRunTime(best.total)}` : ''}`, 3600);
+    } else if (locId === 'carrierApproach') {
       // Lined up 1,550m South (-Z) of CVN-78 on a 3.5-degree glideslope with Gear & Half-Flaps
       const c = SANDBOX_LOCATIONS.carrier;
       const appSpeed = Math.max(46, spec.referenceSpeed * 1.12);
@@ -4990,6 +5359,7 @@ class FlightSandboxGame {
         if (e.code === 'KeyF') this.cycleFlaps();
         if (e.code === 'KeyK') this.cycleSmokeColor();
         if (e.code === 'KeyR') this.recoverAttitude();
+        if (e.code === 'KeyT') this.teleportToLocation('ringStart');
         if (e.code === 'KeyH') {
           this.hudVisible = !this.hudVisible;
           this.showBanner(this.hudVisible ? 'HUD ENABLED' : 'CLEAN SCREENSHOT VIEW (HUD OFF)', 1300);
@@ -5190,6 +5560,7 @@ class FlightSandboxGame {
     const viewProj = this.renderer.renderScene(this, this.elapsedTime);
     this.hud.render(this, viewProj, this.elapsedTime);
     this.updateTelemetryDOM();
+    this.updateRunTimer();
 
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -5320,6 +5691,21 @@ class FlightSandboxGame {
     this.audio.playTouchdown(info.arrested);
     const vs = Math.abs(info.verticalSpeed);
 
+    const body = this.player.body;
+    const score = scoreLanding({
+      surfaceType: info.surfaceType,
+      gearDown: info.gearDown,
+      arrested: info.arrested,
+      verticalSpeed: info.verticalSpeed,
+      x: body.position.x,
+      z: body.position.z,
+      velocityZ: body.velocity.z,
+      groundSpeed: info.speedKnots / 1.94384,
+      stallSpeed: stallSpeed(body.spec, body.flaps01, body.telemetry.airDensity || 1.225)
+    });
+    // Only score an arrival from real flight: a bounce or a hop off a bump is not a new landing.
+    if (score.scored && info.airTime >= 4) this.showLandingScore(score);
+
     if (info.arrested) {
       this.showBanner(`CARRIER WIRE TRAP! (-${vs.toFixed(1)} m/s · ${Math.round(info.speedKnots)} KT)`, 3400);
     } else if (!info.gearDown) {
@@ -5333,57 +5719,145 @@ class FlightSandboxGame {
     }
   }
 
-  checkSkyRings() {
-    const pPos = this.player.body.position;
-    for (let i = 0; i < this.rings.length; i++) {
-      const ring = this.rings[i];
-      if (ring.passed) continue;
-      if (Vec3.distance(pPos, ring.position) <= 56) {
-        ring.passed = true;
-        this.ringsCleared++;
-        this.audio.playRingCollect();
+  showLandingScore(score) {
+    const prevBest = this.records.submitLanding(score.stripId, score.total);
+    const isBest = prevBest === null || score.total > prevBest;
+    const tagClass = score.total >= 55 ? '' : (score.total >= 30 ? 'warn' : 'bad');
+    const rows = score.parts.map((p) => [p.label, p.detail, `${p.points}/${p.max}`]);
+    let footer;
+    if (prevBest === null) footer = 'FIRST SCORED LANDING HERE';
+    else if (isBest) footer = `NEW BEST · PREVIOUS ${prevBest}`;
+    else footer = `BEST ${prevBest}`;
+    this.showScoreCard(`LANDING · ${score.stripName}`, `${score.total}`, score.grade, tagClass, rows, footer, 7000);
+  }
 
-        // Celebratory ring burst sparkles
-        for (let s = 0; s < 18; s++) {
-          this.particles.push({
-            position: Vec3.clone(ring.position),
-            velocity: {
-              x: (Math.random() - 0.5) * 55,
-              y: (Math.random() - 0.5) * 55,
-              z: (Math.random() - 0.5) * 55
-            },
-            size: 2.2,
-            growth: 1.4,
-            r: 0.3, g: 1.0, b: 0.65,
-            alpha: 0.95,
-            age: 0,
-            maxAge: 0.75,
-            additive: true
-          });
-        }
+  showScoreCard(title, value, tag, tagClass, rows, footer, durationMs) {
+    const el = document.getElementById('score-card');
+    const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const table = rows.length
+      ? `<table>${rows.map(([a, b, c]) => `<tr><td>${esc(a)}</td><td class="sc-detail">${esc(b)}</td><td class="sc-pts">${esc(c)}</td></tr>`).join('')}</table>`
+      : '';
+    el.innerHTML =
+      `<div class="sc-title">${esc(title)}</div>` +
+      `<div class="sc-headline"><span class="sc-value">${esc(value)}</span><span class="sc-tag ${tagClass}">${esc(tag)}</span></div>` +
+      table +
+      (footer ? `<div class="sc-footer">${esc(footer)}</div>` : '');
+    // Restart the entrance animation for back-to-back cards.
+    el.classList.add('hidden');
+    void el.offsetWidth;
+    el.classList.remove('hidden');
+    if (this.scoreCardTimeout) clearTimeout(this.scoreCardTimeout);
+    this.scoreCardTimeout = setTimeout(() => el.classList.add('hidden'), durationMs);
+  }
 
-        // Advance nextRingIndex to next unpassed ring
-        let foundNext = -1;
-        for (let k = 1; k <= this.rings.length; k++) {
-          const cand = (i + k) % this.rings.length;
-          if (!this.rings[cand].passed) {
-            foundNext = cand;
-            break;
-          }
-        }
-        if (foundNext === -1) {
-          this.showBanner(`ALL ${this.rings.length} SKY RINGS COMPLETE! COURSE RESET`, 3600);
-          this.rings.forEach((r) => { r.passed = false; });
-          this.ringsCleared = 0;
-          this.nextRingIndex = 0;
-        } else {
-          this.nextRingIndex = foundNext;
-          this.showBanner(`GATE ${this.ringsCleared}/${this.rings.length} CLEARED!`, 1600);
-        }
-        this.updateTopChips();
-        break;
+  hideScoreCard() {
+    if (this.scoreCardTimeout) clearTimeout(this.scoreCardTimeout);
+    document.getElementById('score-card').classList.add('hidden');
+  }
+
+  resetRingRun(message) {
+    this.ringRun.reset();
+    this.rings.forEach((r) => { r.passed = false; });
+    this.nextRingIndex = 0;
+    this.ringsCleared = 0;
+    if (message) this.showBanner(message, 2200);
+    this.updateTopChips();
+  }
+
+  updateRunTimer() {
+    const el = document.getElementById('run-timer');
+    const show = this.inFlight && this.ringsEnabled && this.ringRun.running;
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    const t = this.ringRun.elapsed(this.elapsedTime);
+    el.innerHTML = `RING RUN <strong>${formatRunTime(t)}</strong> · GATE ${this.ringRun.nextGate + 1}/${this.rings.length}`;
+  }
+
+  finishRingRun(result) {
+    const specId = this.player.body.spec.id;
+    const name = this.player.body.spec.name.toUpperCase();
+    const rows = [];
+    let tag;
+    let tagClass = '';
+    let footer;
+    if (result.tainted) {
+      tag = 'LAB PHYSICS CHANGED';
+      tagClass = 'warn';
+      footer = 'RESET GRAVITY & THRUST TO 1.00X TO SET A RECORD';
+    } else {
+      const prev = this.records.submitRun(specId, result.total, result.splits);
+      if (prev === null) {
+        tag = 'FIRST RUN';
+        footer = 'PRESS [T] TO GO AGAIN';
+      } else if (result.total < prev.total) {
+        tag = 'NEW BEST';
+        footer = `${formatDelta(result.total - prev.total)} ON PREVIOUS BEST ${formatRunTime(prev.total)}`;
+      } else {
+        tag = formatDelta(result.total - prev.total);
+        tagClass = 'warn';
+        footer = `BEST ${formatRunTime(prev.total)}`;
       }
     }
+    // Halfway and final splits give a feel for where the time went.
+    const mid = Math.floor(result.splits.length / 2);
+    rows.push([`Gate ${mid + 1}`, formatRunTime(result.splits[mid]), '']);
+    rows.push([`Gate ${result.splits.length}`, formatRunTime(result.total), '']);
+    this.showScoreCard(`RING RUN · ${name}`, formatRunTime(result.total), tag, tagClass, rows, footer, 9000);
+    this.showBanner(`ALL ${this.rings.length} GATES! ${formatRunTime(result.total)}`, 3600);
+  }
+
+  checkSkyRings() {
+    // Gates are flown in order: only the next one counts. The clock starts at gate 1.
+    const idx = this.ringRun.nextGate;
+    const ring = this.rings[idx];
+    if (!ring || Vec3.distance(this.player.body.position, ring.position) > 56) return;
+
+    const env = this.env;
+    if (env.gravityScale !== 1 || env.thrustScale !== 1) this.ringRun.tainted = true;
+    const result = this.ringRun.pass(idx, this.elapsedTime);
+    if (!result) return;
+
+    ring.passed = true;
+    this.audio.playRingCollect();
+
+    // Celebratory ring burst sparkles
+    for (let s = 0; s < 18; s++) {
+      this.particles.push({
+        position: Vec3.clone(ring.position),
+        velocity: {
+          x: (Math.random() - 0.5) * 55,
+          y: (Math.random() - 0.5) * 55,
+          z: (Math.random() - 0.5) * 55
+        },
+        size: 2.2,
+        growth: 1.4,
+        r: 0.3, g: 1.0, b: 0.65,
+        alpha: 0.95,
+        age: 0,
+        maxAge: 0.75,
+        additive: true
+      });
+    }
+
+    if (result.finished) {
+      this.finishRingRun(result);
+      this.rings.forEach((r) => { r.passed = false; });
+      this.nextRingIndex = 0;
+      this.ringsCleared = 0;
+    } else {
+      this.nextRingIndex = this.ringRun.nextGate;
+      this.ringsCleared = this.ringRun.splits.length;
+      if (idx === 0) {
+        this.hideScoreCard();
+        this.showBanner(`GATE 1/${this.rings.length} — CLOCK RUNNING!`, 1600);
+      } else {
+        // Compare with the same gate on this aircraft's best run.
+        const best = this.records.bestRun(this.player.body.spec.id);
+        const delta = best && best.splits[idx] !== undefined ? `  ${formatDelta(result.split - best.splits[idx])}` : '';
+        this.showBanner(`GATE ${idx + 1}/${this.rings.length} · ${formatRunTime(result.split)}${delta}`, 1600);
+      }
+    }
+    this.updateTopChips();
   }
 
   emitAircraftSmokeAndVortices(actor, dt) {

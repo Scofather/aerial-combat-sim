@@ -30,6 +30,8 @@
     </header>
 
     <div class="center-banner" id="center-banner" role="status" aria-live="polite"></div>
+    <div class="run-timer hidden" id="run-timer" aria-live="off"></div>
+    <section class="score-card hidden" id="score-card" role="status" aria-live="polite"></section>
 
     <!-- Live In-Flight Sandbox Lab Drawer -->
     <aside class="sandbox-drawer hidden" id="sandbox-drawer" aria-label="Live Sandbox Controls">
@@ -59,6 +61,7 @@
           <button type="button" class="seg-btn" data-teleport="carrierApproach">Carrier Final</button>
           <button type="button" class="seg-btn" data-teleport="mountainStrip">Mountain Strip</button>
           <button type="button" class="seg-btn" data-teleport="highCruise">2,200m Cruise</button>
+          <button type="button" class="seg-btn" data-teleport="ringStart" title="Line up for a timed Sky Ring run [T]">Ring Run Start</button>
           <button type="button" class="seg-btn" id="btn-boost-alt">+600m Boost</button>
         </div>
       </div>

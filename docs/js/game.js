@@ -11,6 +11,7 @@ import { createFlightRenderer } from './renderer.js';
 import { FlightAudio } from './audio.js';
 import { updateFormationWingman } from './ai.js';
 import { AvionicsHUD } from './hud.js';
+import { scoreLanding, stallSpeed, RingRun, Records, formatRunTime, formatDelta } from './scoring.js';
 
 const FIXED_DT = 1.0 / 60.0;
 
@@ -55,6 +56,11 @@ class FlightSandboxGame {
     this.rings = this.buildAerobaticRingsCourse();
     this.nextRingIndex = 0;
     this.ringsCleared = 0;
+    this.ringRun = new RingRun(this.rings.length);
+    let storage = null;
+    try { storage = window.localStorage; } catch (_) { /* storage blocked: records last this visit only */ }
+    this.records = new Records(storage);
+    this.scoreCardTimeout = null;
 
     this.balloons = this.buildScenicBalloons();
 
@@ -320,12 +326,14 @@ class FlightSandboxGame {
     const gravSlider = document.getElementById('slider-gravity');
     gravSlider.addEventListener('input', () => {
       this.env.gravityScale = parseFloat(gravSlider.value);
+      if (this.ringRun.running) this.ringRun.tainted = true;
       document.getElementById('val-gravity').textContent = `${this.env.gravityScale.toFixed(2)}x`;
     });
 
     const thrustSlider = document.getElementById('slider-thrust');
     thrustSlider.addEventListener('input', () => {
       this.env.thrustScale = parseFloat(thrustSlider.value);
+      if (this.ringRun.running) this.ringRun.tainted = true;
       document.getElementById('val-thrust').textContent = `${this.env.thrustScale.toFixed(2)}x`;
     });
 
@@ -340,11 +348,7 @@ class FlightSandboxGame {
       this.ringsEnabled = !this.ringsEnabled;
       e.currentTarget.classList.toggle('active', this.ringsEnabled);
       e.currentTarget.textContent = `Sky Rings: ${this.ringsEnabled ? 'ON' : 'OFF'}`;
-      if (this.ringsEnabled) {
-        this.rings.forEach((r) => { r.passed = false; });
-        this.nextRingIndex = 0;
-        this.ringsCleared = 0;
-      }
+      this.resetRingRun();
       this.updateTopChips();
       e.currentTarget.blur();
     });
@@ -436,6 +440,7 @@ class FlightSandboxGame {
   swapAircraftMidFlight(specId) {
     const newSpec = AircraftPresets[specId];
     if (!newSpec) return;
+    if (this.ringRun.running) this.resetRingRun('RING RUN CANCELLED — AIRCRAFT CHANGED');
     this.selectedSpecId = specId;
     document.querySelectorAll('.aircraft-card').forEach((el) => el.classList.toggle('selected', el.dataset.spec === specId));
     document.getElementById('live-aircraft-select').value = specId;
@@ -517,8 +522,29 @@ class FlightSandboxGame {
 
   teleportToLocation(locId, initialLaunch = false) {
     const spec = AircraftPresets[this.selectedSpecId] || AircraftPresets.BushProp;
+    this.resetRingRun();
+    this.hideScoreCard();
 
-    if (locId === 'carrierApproach') {
+    if (locId === 'ringStart') {
+      // Airborne, 900 m short of gate 1 and pointed through it toward gate 2.
+      if (!this.ringsEnabled) {
+        this.ringsEnabled = true;
+        const btn = document.getElementById('toggle-rings');
+        btn.classList.add('active');
+        btn.textContent = 'Sky Rings: ON';
+      }
+      const g0 = this.rings[0].position;
+      const g1 = this.rings[1].position;
+      const dir = Vec3.normalizeSafe({ x: g1.x - g0.x, y: 0, z: g1.z - g0.z });
+      const start = { x: g0.x - dir.x * 900, y: g0.y, z: g0.z - dir.z * 900 };
+      const speed = Math.max(spec.cruiseSpeed, spec.referenceSpeed * 1.3);
+      this.player = this.createActor(spec, start, 0, speed, false);
+      this.player.body.orientation = Quat.lookRotation(dir, { x: 0, y: 1, z: 0 });
+      this.player.body.velocity = Vec3.scale(dir, speed);
+      this.player.throttle = spec.id === 'Sailplane' ? 0.0 : 0.8;
+      const best = this.records.bestRun(spec.id);
+      this.showBanner(`RING RUN — CLOCK STARTS AT GATE 1${best ? ` · BEST ${formatRunTime(best.total)}` : ''}`, 3600);
+    } else if (locId === 'carrierApproach') {
       // Lined up 1,550m South (-Z) of CVN-78 on a 3.5-degree glideslope with Gear & Half-Flaps
       const c = SANDBOX_LOCATIONS.carrier;
       const appSpeed = Math.max(46, spec.referenceSpeed * 1.12);
@@ -613,6 +639,7 @@ class FlightSandboxGame {
         if (e.code === 'KeyF') this.cycleFlaps();
         if (e.code === 'KeyK') this.cycleSmokeColor();
         if (e.code === 'KeyR') this.recoverAttitude();
+        if (e.code === 'KeyT') this.teleportToLocation('ringStart');
         if (e.code === 'KeyH') {
           this.hudVisible = !this.hudVisible;
           this.showBanner(this.hudVisible ? 'HUD ENABLED' : 'CLEAN SCREENSHOT VIEW (HUD OFF)', 1300);
@@ -813,6 +840,7 @@ class FlightSandboxGame {
     const viewProj = this.renderer.renderScene(this, this.elapsedTime);
     this.hud.render(this, viewProj, this.elapsedTime);
     this.updateTelemetryDOM();
+    this.updateRunTimer();
 
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -943,6 +971,21 @@ class FlightSandboxGame {
     this.audio.playTouchdown(info.arrested);
     const vs = Math.abs(info.verticalSpeed);
 
+    const body = this.player.body;
+    const score = scoreLanding({
+      surfaceType: info.surfaceType,
+      gearDown: info.gearDown,
+      arrested: info.arrested,
+      verticalSpeed: info.verticalSpeed,
+      x: body.position.x,
+      z: body.position.z,
+      velocityZ: body.velocity.z,
+      groundSpeed: info.speedKnots / 1.94384,
+      stallSpeed: stallSpeed(body.spec, body.flaps01, body.telemetry.airDensity || 1.225)
+    });
+    // Only score an arrival from real flight: a bounce or a hop off a bump is not a new landing.
+    if (score.scored && info.airTime >= 4) this.showLandingScore(score);
+
     if (info.arrested) {
       this.showBanner(`CARRIER WIRE TRAP! (-${vs.toFixed(1)} m/s · ${Math.round(info.speedKnots)} KT)`, 3400);
     } else if (!info.gearDown) {
@@ -956,57 +999,145 @@ class FlightSandboxGame {
     }
   }
 
-  checkSkyRings() {
-    const pPos = this.player.body.position;
-    for (let i = 0; i < this.rings.length; i++) {
-      const ring = this.rings[i];
-      if (ring.passed) continue;
-      if (Vec3.distance(pPos, ring.position) <= 56) {
-        ring.passed = true;
-        this.ringsCleared++;
-        this.audio.playRingCollect();
+  showLandingScore(score) {
+    const prevBest = this.records.submitLanding(score.stripId, score.total);
+    const isBest = prevBest === null || score.total > prevBest;
+    const tagClass = score.total >= 55 ? '' : (score.total >= 30 ? 'warn' : 'bad');
+    const rows = score.parts.map((p) => [p.label, p.detail, `${p.points}/${p.max}`]);
+    let footer;
+    if (prevBest === null) footer = 'FIRST SCORED LANDING HERE';
+    else if (isBest) footer = `NEW BEST · PREVIOUS ${prevBest}`;
+    else footer = `BEST ${prevBest}`;
+    this.showScoreCard(`LANDING · ${score.stripName}`, `${score.total}`, score.grade, tagClass, rows, footer, 7000);
+  }
 
-        // Celebratory ring burst sparkles
-        for (let s = 0; s < 18; s++) {
-          this.particles.push({
-            position: Vec3.clone(ring.position),
-            velocity: {
-              x: (Math.random() - 0.5) * 55,
-              y: (Math.random() - 0.5) * 55,
-              z: (Math.random() - 0.5) * 55
-            },
-            size: 2.2,
-            growth: 1.4,
-            r: 0.3, g: 1.0, b: 0.65,
-            alpha: 0.95,
-            age: 0,
-            maxAge: 0.75,
-            additive: true
-          });
-        }
+  showScoreCard(title, value, tag, tagClass, rows, footer, durationMs) {
+    const el = document.getElementById('score-card');
+    const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    const table = rows.length
+      ? `<table>${rows.map(([a, b, c]) => `<tr><td>${esc(a)}</td><td class="sc-detail">${esc(b)}</td><td class="sc-pts">${esc(c)}</td></tr>`).join('')}</table>`
+      : '';
+    el.innerHTML =
+      `<div class="sc-title">${esc(title)}</div>` +
+      `<div class="sc-headline"><span class="sc-value">${esc(value)}</span><span class="sc-tag ${tagClass}">${esc(tag)}</span></div>` +
+      table +
+      (footer ? `<div class="sc-footer">${esc(footer)}</div>` : '');
+    // Restart the entrance animation for back-to-back cards.
+    el.classList.add('hidden');
+    void el.offsetWidth;
+    el.classList.remove('hidden');
+    if (this.scoreCardTimeout) clearTimeout(this.scoreCardTimeout);
+    this.scoreCardTimeout = setTimeout(() => el.classList.add('hidden'), durationMs);
+  }
 
-        // Advance nextRingIndex to next unpassed ring
-        let foundNext = -1;
-        for (let k = 1; k <= this.rings.length; k++) {
-          const cand = (i + k) % this.rings.length;
-          if (!this.rings[cand].passed) {
-            foundNext = cand;
-            break;
-          }
-        }
-        if (foundNext === -1) {
-          this.showBanner(`ALL ${this.rings.length} SKY RINGS COMPLETE! COURSE RESET`, 3600);
-          this.rings.forEach((r) => { r.passed = false; });
-          this.ringsCleared = 0;
-          this.nextRingIndex = 0;
-        } else {
-          this.nextRingIndex = foundNext;
-          this.showBanner(`GATE ${this.ringsCleared}/${this.rings.length} CLEARED!`, 1600);
-        }
-        this.updateTopChips();
-        break;
+  hideScoreCard() {
+    if (this.scoreCardTimeout) clearTimeout(this.scoreCardTimeout);
+    document.getElementById('score-card').classList.add('hidden');
+  }
+
+  resetRingRun(message) {
+    this.ringRun.reset();
+    this.rings.forEach((r) => { r.passed = false; });
+    this.nextRingIndex = 0;
+    this.ringsCleared = 0;
+    if (message) this.showBanner(message, 2200);
+    this.updateTopChips();
+  }
+
+  updateRunTimer() {
+    const el = document.getElementById('run-timer');
+    const show = this.inFlight && this.ringsEnabled && this.ringRun.running;
+    el.classList.toggle('hidden', !show);
+    if (!show) return;
+    const t = this.ringRun.elapsed(this.elapsedTime);
+    el.innerHTML = `RING RUN <strong>${formatRunTime(t)}</strong> · GATE ${this.ringRun.nextGate + 1}/${this.rings.length}`;
+  }
+
+  finishRingRun(result) {
+    const specId = this.player.body.spec.id;
+    const name = this.player.body.spec.name.toUpperCase();
+    const rows = [];
+    let tag;
+    let tagClass = '';
+    let footer;
+    if (result.tainted) {
+      tag = 'LAB PHYSICS CHANGED';
+      tagClass = 'warn';
+      footer = 'RESET GRAVITY & THRUST TO 1.00X TO SET A RECORD';
+    } else {
+      const prev = this.records.submitRun(specId, result.total, result.splits);
+      if (prev === null) {
+        tag = 'FIRST RUN';
+        footer = 'PRESS [T] TO GO AGAIN';
+      } else if (result.total < prev.total) {
+        tag = 'NEW BEST';
+        footer = `${formatDelta(result.total - prev.total)} ON PREVIOUS BEST ${formatRunTime(prev.total)}`;
+      } else {
+        tag = formatDelta(result.total - prev.total);
+        tagClass = 'warn';
+        footer = `BEST ${formatRunTime(prev.total)}`;
       }
     }
+    // Halfway and final splits give a feel for where the time went.
+    const mid = Math.floor(result.splits.length / 2);
+    rows.push([`Gate ${mid + 1}`, formatRunTime(result.splits[mid]), '']);
+    rows.push([`Gate ${result.splits.length}`, formatRunTime(result.total), '']);
+    this.showScoreCard(`RING RUN · ${name}`, formatRunTime(result.total), tag, tagClass, rows, footer, 9000);
+    this.showBanner(`ALL ${this.rings.length} GATES! ${formatRunTime(result.total)}`, 3600);
+  }
+
+  checkSkyRings() {
+    // Gates are flown in order: only the next one counts. The clock starts at gate 1.
+    const idx = this.ringRun.nextGate;
+    const ring = this.rings[idx];
+    if (!ring || Vec3.distance(this.player.body.position, ring.position) > 56) return;
+
+    const env = this.env;
+    if (env.gravityScale !== 1 || env.thrustScale !== 1) this.ringRun.tainted = true;
+    const result = this.ringRun.pass(idx, this.elapsedTime);
+    if (!result) return;
+
+    ring.passed = true;
+    this.audio.playRingCollect();
+
+    // Celebratory ring burst sparkles
+    for (let s = 0; s < 18; s++) {
+      this.particles.push({
+        position: Vec3.clone(ring.position),
+        velocity: {
+          x: (Math.random() - 0.5) * 55,
+          y: (Math.random() - 0.5) * 55,
+          z: (Math.random() - 0.5) * 55
+        },
+        size: 2.2,
+        growth: 1.4,
+        r: 0.3, g: 1.0, b: 0.65,
+        alpha: 0.95,
+        age: 0,
+        maxAge: 0.75,
+        additive: true
+      });
+    }
+
+    if (result.finished) {
+      this.finishRingRun(result);
+      this.rings.forEach((r) => { r.passed = false; });
+      this.nextRingIndex = 0;
+      this.ringsCleared = 0;
+    } else {
+      this.nextRingIndex = this.ringRun.nextGate;
+      this.ringsCleared = this.ringRun.splits.length;
+      if (idx === 0) {
+        this.hideScoreCard();
+        this.showBanner(`GATE 1/${this.rings.length} — CLOCK RUNNING!`, 1600);
+      } else {
+        // Compare with the same gate on this aircraft's best run.
+        const best = this.records.bestRun(this.player.body.spec.id);
+        const delta = best && best.splits[idx] !== undefined ? `  ${formatDelta(result.split - best.splits[idx])}` : '';
+        this.showBanner(`GATE ${idx + 1}/${this.rings.length} · ${formatRunTime(result.split)}${delta}`, 1600);
+      }
+    }
+    this.updateTopChips();
   }
 
   emitAircraftSmokeAndVortices(actor, dt) {

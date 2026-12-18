@@ -33,6 +33,11 @@ Customize the world and physics in real time without pausing your flight:
 - **Live Physics & Weather Sliders:** Adjust **Gravity** (`0.2x` Moon to `2.0x`), **Engine Thrust** (`0.5x` to `2.5x`), **Wind & Turbulence**, and **Mountain Ridge Thermals**
 - **Optional World Activities:** Toggle the 14-gate **Aerobatic Sky Rings Tour**, spawn **2 or 4 Formation Wingmen** that fly echelon off your wings with synchronized smoke, and explore scenic hot-air balloons.
 
+### 4. Landing Scores & Timed Ring Runs
+- **Landing scores:** every touchdown on the main runway, the mountain strip or the carrier deck after real flight gets a 0–100 score card: sink rate, centreline, touchdown zone (150–450 m past the threshold) and speed (1.1–1.5× the aircraft's stall speed). On the carrier the arresting wire counts instead of the touchdown zone. Gear up scores 0. Best scores are kept per aircraft and landing site.
+- **Timed ring runs (`T`):** lines you up 900 m before gate 1 of the Sky Rings course. The clock starts at gate 1, gates must be flown in order, and each gate shows your split against your best run. Personal bests are saved per aircraft; runs flown with gravity or thrust changed in the Lab are timed but not recorded.
+- Records live in the browser's `localStorage`.
+
 ---
 
 ## Controls
@@ -47,6 +52,7 @@ Customize the world and physics in real time without pausing your flight:
 | **Flaps (`0% / 50% / 100%`)** | `F` | `FLAPS` Button |
 | **Wheel & Air Brakes** | `B` or `Space` | `BRAKE` Button |
 | **Airshow Smoke** | `K` | `SMOKE` Button |
+| **Timed Ring Run (line up at gate 1)** | `T` | `Ring Run Start` in Sandbox Lab |
 | **Level Wings / Recover** | `R` | `Level Attitude` in Sandbox Lab |
 | **Toggle Live Sandbox Lab** | `Tab` | `SANDBOX LAB` Top Button |
 | **Cycle Camera / Hide HUD** | `V` (Chase, Cockpit, Wide, Cinematic) / `H` | `CAM` Top Button |
@@ -65,6 +71,11 @@ python3 -m http.server 8080 --directory docs
 Rebuild the standalone single-file offline HTML bundle (`docs/AerialCombatSim-Offline.html`):
 ```bash
 node scripts/bundle-offline.mjs
+```
+
+Run the scoring unit tests (Node 18+):
+```bash
+node --test tests/*.test.mjs
 ```
 
 ### Run the C# Flight Physics Benchmark

@@ -732,6 +732,112 @@ kbd {
   opacity: 1;
 }
 
+/* Timed Sky Ring run clock (under the compass tape) */
+.run-timer {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(10, 16, 22, 0.84);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 3px 12px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+  z-index: 22;
+  pointer-events: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-timer strong {
+  color: var(--hud-green);
+  font-weight: 600;
+}
+
+.run-timer.hidden,
+.score-card.hidden {
+  display: none;
+}
+
+/* Landing score / ring run result card */
+.score-card {
+  position: absolute;
+  top: 136px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 32px));
+  background: var(--panel-elevated);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 12px 14px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-secondary);
+  z-index: 23;
+  pointer-events: none;
+  animation: score-card-in 0.25s ease;
+}
+
+@keyframes score-card-in {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.score-card .sc-title {
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.score-card .sc-headline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 8px;
+  color: var(--text-primary);
+}
+
+.score-card .sc-value {
+  font-size: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-card .sc-tag {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--hud-green);
+}
+
+.score-card .sc-tag.warn { color: var(--hud-amber); }
+.score-card .sc-tag.bad { color: var(--hud-red); }
+
+.score-card table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-card td {
+  padding: 2px 0;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.score-card td.sc-detail { color: var(--text-primary); }
+.score-card td.sc-pts { text-align: right; white-space: nowrap; }
+
+.score-card .sc-footer {
+  margin-top: 7px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--accent-steel);
+}
+
 @media (max-width: 920px) {
   .aircraft-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
