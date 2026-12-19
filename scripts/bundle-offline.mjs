@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stampCacheName } from './cache-version.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -49,3 +50,4 @@ html = html.replace(
 const outPath = path.join(docsDir, 'AerialCombatSim-Offline.html');
 fs.writeFileSync(outPath, html, 'utf8');
 console.log(`Bundled standalone offline game -> ${outPath} (${(Buffer.byteLength(html) / 1024).toFixed(1)} KB)`);
+console.log(`Service worker cache -> ${stampCacheName(docsDir)}`);

@@ -96,7 +96,9 @@ printf 'launch BushProp highCruise\nwait 2000\nstate\nss offline\n' | node .clau
 ## Build
 
 There is no build step for `docs/`. After editing `docs/js/*` or `docs/css/*`, rebuild the
-committed offline bundle, or the offline file and the zip go stale:
+committed offline bundle, or the offline file and the zip go stale. The same script stamps
+`CACHE` in `docs/sw.js` with a hash of the app files (`tests/sw-cache.test.mjs` fails until you
+run it), so installed phones pick up the change:
 
 ```bash
 node scripts/bundle-offline.mjs

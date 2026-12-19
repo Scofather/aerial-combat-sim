@@ -126,7 +126,7 @@ Landing challenges start trimmed on the glidepath at approach speed (1.3× stall
 python3 -m http.server 8080 --directory docs
 ```
 
-Rebuild the standalone single-file offline HTML bundle (`docs/AerialCombatSim-Offline.html`):
+Rebuild the standalone single-file offline HTML bundle (`docs/AerialCombatSim-Offline.html`) and stamp the service worker's cache name (a hash of the app files, so installed phones update). Run it after every change to `docs/`; a test fails if you forget:
 ```bash
 node scripts/bundle-offline.mjs
 ```
