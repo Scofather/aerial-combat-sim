@@ -80,6 +80,7 @@ class FlightSandboxGame {
     this.ghosts = new GhostStore(storage);
     this.ghostRun = null;
     this.ghost = null;           // pose drawn by the renderers, or null
+    this.physicsChangedAt = -Infinity; // elapsedTime of the last gravity/thrust change in the Lab
     this.savedWeather = null;    // Lab weather to restore after a challenge's own weather
     this.storage = storage;
     this.controls = loadControls(storage);
@@ -366,6 +367,8 @@ class FlightSandboxGame {
     gravSlider.addEventListener('input', () => {
       this.env.gravityScale = parseFloat(gravSlider.value);
       if (this.ringRun.running) this.ringRun.tainted = true;
+      if (this.challenge) this.challenge.labChanged = true;
+      this.physicsChangedAt = this.elapsedTime;
       document.getElementById('val-gravity').textContent = `${this.env.gravityScale.toFixed(2)}x`;
     });
 
@@ -373,6 +376,8 @@ class FlightSandboxGame {
     thrustSlider.addEventListener('input', () => {
       this.env.thrustScale = parseFloat(thrustSlider.value);
       if (this.ringRun.running) this.ringRun.tainted = true;
+      if (this.challenge) this.challenge.labChanged = true;
+      this.physicsChangedAt = this.elapsedTime;
       document.getElementById('val-thrust').textContent = `${this.env.thrustScale.toFixed(2)}x`;
     });
 
@@ -380,7 +385,7 @@ class FlightSandboxGame {
     windSlider.addEventListener('input', () => {
       this.env.windSpeed = parseFloat(windSlider.value);
       this.env.turbulence = Math.min(0.45, 0.05 + (this.env.windSpeed / 28) * 0.35);
-      if (this.challenge) this.challenge.weatherChanged = true;
+      if (this.challenge) this.challenge.labChanged = true;
       this.syncWindReadout();
     });
 
@@ -426,7 +431,8 @@ class FlightSandboxGame {
       gravSlider.value = '1.0';
       thrustSlider.value = '1.0';
       windSlider.value = '4';
-      if (this.challenge) this.challenge.weatherChanged = true;
+      if (this.challenge) this.challenge.labChanged = true;
+      this.physicsChangedAt = this.elapsedTime;
       this.savedWeather = null;
       document.getElementById('val-gravity').textContent = '1.00x';
       document.getElementById('val-thrust').textContent = '1.00x';
@@ -1164,10 +1170,10 @@ class FlightSandboxGame {
     });
     // Only score an arrival from real flight: a bounce or a hop off a bump is not a new landing.
     if (info.airTime >= 4 && this.challenge && this.challenge.def.kind === 'landing') {
-      if (score.scored) this.records.submitLanding(score.stripId, score.total);
+      if (score.scored && !this.labPhysicsChanged(info.airTime)) this.records.submitLanding(score.stripId, score.total);
       this.completeChallenge(evaluateLanding(this.challenge.def, score));
     } else if (score.scored && info.airTime >= 4) {
-      this.showLandingScore(score);
+      this.showLandingScore(score, info.airTime);
     }
 
     if (info.arrested) {
@@ -1183,13 +1189,24 @@ class FlightSandboxGame {
     }
   }
 
-  showLandingScore(score) {
-    const prevBest = this.records.submitLanding(score.stripId, score.total);
+  /**
+   * Gravity or thrust is off 1.00x in the Lab, or was moved in the last `withinSec` seconds:
+   * results are shown but not recorded.
+   */
+  labPhysicsChanged(withinSec = 0) {
+    return this.env.gravityScale !== 1 || this.env.thrustScale !== 1 ||
+      this.elapsedTime - this.physicsChangedAt < withinSec;
+  }
+
+  showLandingScore(score, airTime) {
+    const tainted = this.labPhysicsChanged(airTime);
+    const prevBest = tainted ? this.records.bestLanding(score.stripId) : this.records.submitLanding(score.stripId, score.total);
     const isBest = prevBest === null || score.total > prevBest;
     const tagClass = score.total >= 55 ? '' : (score.total >= 30 ? 'warn' : 'bad');
     const rows = score.parts.map((p) => [p.label, p.detail, `${p.points}/${p.max}`]);
     let footer;
-    if (prevBest === null) footer = 'FIRST SCORED LANDING HERE';
+    if (tainted) footer = 'LAB PHYSICS CHANGED — NOT RECORDED';
+    else if (prevBest === null) footer = 'FIRST SCORED LANDING HERE';
     else if (isBest) footer = `NEW BEST · PREVIOUS ${prevBest}`;
     else footer = `BEST ${prevBest}`;
     this.showScoreCard(`LANDING · ${score.stripName}`, `${score.total}`, score.grade, tagClass, rows, footer, 7000);
@@ -1242,7 +1259,7 @@ class FlightSandboxGame {
         heightAboveField: def.heightAboveField, engineOut: def.engineOut
       });
     }
-    this.challenge = { def, weatherChanged: false };
+    this.challenge = { def, labChanged: false };
     // Ring runs start their ghost at gate 1 (checkSkyRings); landings from the start.
     if (def.kind === 'landing') this.beginGhost(`challenge:${def.id}`, 'landing');
     this.showBanner(`CHALLENGE · ${def.title.toUpperCase()} — ${def.brief.toUpperCase()}`, 4200);
@@ -1269,9 +1286,9 @@ class FlightSandboxGame {
   completeChallenge(result) {
     if (!this.challenge) return;
     const def = this.challenge.def;
-    const weatherChanged = this.challenge.weatherChanged;
+    const labChanged = this.challenge.labChanged;
     this.challenge = null;
-    const tainted = this.env.gravityScale !== 1 || this.env.thrustScale !== 1 || weatherChanged;
+    const tainted = this.labPhysicsChanged() || labChanged;
     const recordValue = result.failed ? null : result.value;
     let ghostSaved = false;
     const isRun = def.kind === 'ringRun';
@@ -1279,7 +1296,7 @@ class FlightSandboxGame {
     let tag;
     let tagClass = result.stars >= 2 ? '' : (result.stars === 1 ? 'warn' : 'bad');
     if (tainted) {
-      tag = weatherChanged ? 'LAB WIND CHANGED — NOT RECORDED' : 'LAB PHYSICS CHANGED — NOT RECORDED';
+      tag = 'LAB SETTINGS CHANGED — NOT RECORDED';
       tagClass = 'warn';
       this.endGhost(false);
     } else {
@@ -1583,8 +1600,7 @@ class FlightSandboxGame {
     const ring = this.rings[idx];
     if (!ring || Vec3.distance(this.player.body.position, ring.position) > 56) return;
 
-    const env = this.env;
-    if (env.gravityScale !== 1 || env.thrustScale !== 1) this.ringRun.tainted = true;
+    if (this.labPhysicsChanged()) this.ringRun.tainted = true;
     const result = this.ringRun.pass(idx, this.elapsedTime);
     if (!result) return;
     if (result.gate === 0) {

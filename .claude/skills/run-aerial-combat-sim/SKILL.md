@@ -95,8 +95,10 @@ printf 'launch BushProp highCruise\nwait 2000\nstate\nss offline\n' | node .clau
 
 ## Build
 
-There is no build step for `docs/`. After editing `docs/js/*` or `docs/css/*`, rebuild the
-committed offline bundle, or the offline file and the zip go stale:
+There is no build step for `docs/`. After editing anything in `docs/` or `README.md`, run the
+script below. It rewrites the offline single-file game, stamps `CACHE` in `docs/sw.js` with a hash
+of the app files (so installed phones pick up the change) and rebuilds the game zip.
+`tests/offline-bundle.test.mjs` and `tests/sw-cache.test.mjs` fail until you run it:
 
 ```bash
 node scripts/bundle-offline.mjs

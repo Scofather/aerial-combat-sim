@@ -35,7 +35,7 @@ Customize the world and physics in real time without pausing your flight:
 - **Optional World Activities:** Toggle the 14-gate **Aerobatic Sky Rings Tour**, spawn **2 or 4 Formation Wingmen** that fly echelon off your wings with synchronized smoke, and explore scenic hot-air balloons.
 
 ### 4. Landing Scores & Timed Ring Runs
-- **Landing scores:** every touchdown on the main runway, the mountain strip or the carrier deck after real flight gets a 0–100 score card: sink rate, centreline, touchdown zone (150–450 m past the threshold) and speed (1.1–1.5× the aircraft's stall speed). On the carrier the arresting wire counts instead of the touchdown zone. Gear up scores 0. Best scores are kept per landing site.
+- **Landing scores:** every touchdown on the main runway, the mountain strip or the carrier deck after real flight gets a 0–100 score card: sink rate, centreline, touchdown zone (150–450 m past the threshold) and speed (1.1–1.5× the aircraft's stall speed). On the carrier the arresting wire counts instead of the touchdown zone. Gear up scores 0. Best scores are kept per landing site; landings flown with gravity or thrust changed in the Lab are scored but not recorded.
 - **Timed ring runs (`T`):** lines you up 900 m before gate 1 of the Sky Rings course. The clock starts at gate 1, gates must be flown in order, and each gate shows your split against your best run. Personal bests are saved per aircraft; runs flown with gravity or thrust changed in the Lab are timed but not recorded.
 - Records live in the browser's `localStorage`.
 
@@ -60,7 +60,7 @@ Nine set pieces, each with its own aircraft, start and weather, worth up to thre
 | **Mountain Wave** | STOL Prop | 3 km final to the mountain strip, 17 kt from 290 | Landing score 50 / 70 / 85 |
 | **Fog Final** | 1944 Prop | 4 km final to RWY 18 in 1,500 m visibility | Landing score 50 / 70 / 85 |
 
-Landing challenges start trimmed on the glidepath at approach speed (1.3× stall), crabbed into the wind. Each challenge sets its own wind, gusts and visibility (the original five fly in the default 8 kt from the north) and the Lab goes back to your settings afterwards; moving the wind slider mid-attempt voids it. Ditching, landing off-airport, at the wrong site or gear up ends the attempt with no stars. Press `C` (or D-pad down) to retry; teleporting or switching aircraft cancels. Your most stars and best score or time are saved per challenge; attempts flown with gravity or thrust changed in the Lab are not recorded.
+Landing challenges start trimmed on the glidepath at approach speed (1.3× stall), crabbed into the wind. Each challenge sets its own wind, gusts and visibility (the original five fly in the default 8 kt from the north) and the Lab goes back to your settings afterwards; moving the wind, gravity or thrust slider mid-attempt voids it. Ditching, landing off-airport, at the wrong site or gear up ends the attempt with no stars. Press `C` (or D-pad down) to retry; teleporting or switching aircraft cancels. Your most stars and best score or time are saved per challenge; attempts flown with gravity or thrust changed in the Lab are not recorded.
 
 ### 7. Ghost Replays
 - Beat your best ring run (per aircraft) or your best challenge result and that attempt is saved as a **ghost**. Next time you fly it, the ghost flies alongside: a see-through aircraft with a `GHOST` distance marker on the HUD.
@@ -126,7 +126,7 @@ Landing challenges start trimmed on the glidepath at approach speed (1.3× stall
 python3 -m http.server 8080 --directory docs
 ```
 
-Rebuild the standalone single-file offline HTML bundle (`docs/AerialCombatSim-Offline.html`):
+Rebuild the release files: the standalone single-file offline HTML (`docs/AerialCombatSim-Offline.html`), the service worker's cache name (a hash of the app files, so installed phones update) and the game zip (`docs/downloads/AerialCombatSim-Game-Bundle.zip`). Run it after every change to `docs/` or this README; the tests fail if you forget:
 ```bash
 node scripts/bundle-offline.mjs
 ```
