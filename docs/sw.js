@@ -1,7 +1,7 @@
 // Offline app shell for the installed phone app. Cache-first. CACHE is a hash of the SHELL files,
 // set by `node scripts/bundle-offline.mjs`, so a release renames it and phones pick up new code;
 // old caches are deleted when the new worker activates.
-const CACHE = 'flight-sandbox-27c246de54';
+const CACHE = 'flight-sandbox-94bf162e7e';
 const SHELL = [
   './',
   './index.html',

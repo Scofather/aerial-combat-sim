@@ -374,6 +374,11 @@ button {
   display: none;
 }
 
+/* With touch controls on a tablet or desktop, sit above the throttle and button panel. */
+body.touch:not(.phone) .telemetry-card {
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + clamp(172px, 50vh, 250px) + 12px);
+}
+
 .telemetry-title {
   font-size: 10px;
   text-transform: uppercase;
