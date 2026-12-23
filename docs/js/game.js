@@ -17,7 +17,7 @@ import { APPROACHES, findApproach, approachSpeed, papiUnits, papiColors, windCom
 import { readGamepad, rampKeyAxis, loadControls, saveControls, STICK_RESPONSES } from './input.js';
 import { CHALLENGES, challengeById, starString, evaluateLanding, evaluateRun, isBetter, weatherFor, windDirFromBearing } from './challenges.js';
 import { GhostRecorder, GhostStore, sampleGhost } from './ghost.js';
-import { TouchFlightControls, isPhoneDevice, touchText, haptic } from './touch.js';
+import { TouchFlightControls, isPhoneDevice, defaultTouchUI, touchText, haptic } from './touch.js';
 
 const FIXED_DT = 1.0 / 60.0;
 
@@ -104,7 +104,7 @@ class FlightSandboxGame {
     this.mouseStick = { x: 0, y: 0 };
     this.mouseButtons = { left: false };
     this.touchBrakeHeld = false;
-    this.touchVisible = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    this.touchVisible = defaultTouchUI(window);
     // Phones: landscape flying, compact UI, Lab as a sheet that holds the sim while open
     this.isPhone = isPhoneDevice(window);
     document.body.classList.toggle('phone', this.isPhone);
@@ -726,6 +726,14 @@ class FlightSandboxGame {
       wm.body.gearDown = this.player.body.gearDown;
       this.wingmen.push(wm);
     }
+  }
+
+  /** How far the thumb buttons reach in from their screen edge (phones only), for the HUD to clear. */
+  get thumbEdge() {
+    if (!this.isPhone) return undefined;
+    const rect = document.querySelector('#touch-controls .tc-panel')?.getBoundingClientRect();
+    if (!rect || !rect.width) return undefined;
+    return this.controls.stickSide === 'left' ? window.innerWidth - rect.left : rect.right;
   }
 
   updateTouchVisibility() {

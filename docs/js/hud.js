@@ -8,6 +8,26 @@ const HUD_CYAN = '#38bdf8';
 const HUD_AMBER = '#f5a623';
 const HUD_RED = '#ff4d4d';
 
+/**
+ * Distance from screen centre to the speed and altitude boxes. On a phone the throttle gauge (72px
+ * outside the speed box) has to stay clear of the thumb buttons, whose inner edge is `thumbEdge`.
+ */
+export function hudSpread(isPhone, cx, width, thumbEdge = 220) {
+  if (!isPhone) return Math.min(width * 0.28, 225);
+  return Math.max(60, Math.min(cx - thumbEdge - 80, 175));
+}
+
+/** Returns the y for a centred label, moved up until it overlaps none in `placed`, and records it. */
+export function stackLabel(placed, { x, y, width }, lineHeight = 12) {
+  let top = y;
+  let hit;
+  while ((hit = placed.find((p) => Math.abs(p.x - x) < (p.width + width) / 2 && Math.abs(p.y - top) < lineHeight))) {
+    top = hit.y - lineHeight;
+  }
+  placed.push({ x, y: top, width });
+  return top;
+}
+
 export class AvionicsHUD {
   constructor(canvas) {
     this.canvas = canvas;
@@ -99,9 +119,8 @@ export class AvionicsHUD {
     this.drawPitchHorizon(ctx, cx, cy, body, Math.min(w, h));
 
     // 5. Left & Right Primary Flight Tapes + Config Indicators
-    // Phones: pull the speed / altitude boxes in from the thumb areas.
     // On a phone the speed and altitude boxes must clear the thumb controls on both edges.
-    const hudRadius = state.isPhone ? Math.max(90, Math.min(cx - 290, 175)) : Math.min(w * 0.28, 225);
+    const hudRadius = hudSpread(state.isPhone, cx, w, state.thumbEdge);
     this.drawPrimaryTapes(ctx, cx, cy, hudRadius, state, player, tel);
 
     // 5b. Landing aids: approach course & glideslope deviation, PAPI repeater, target speed
@@ -442,6 +461,19 @@ export class AvionicsHUD {
     ctx.font = '600 10px "JetBrains Mono", Consolas, monospace';
     ctx.textAlign = 'center';
 
+    // The next gate's label is placed first so it keeps its spot; others move up out of its way.
+    const placed = [];
+    const ring = state.ringsEnabled ? state.rings[state.nextRingIndex] : null;
+    let gate = null;
+    if (ring) {
+      const dist = Vec3.distance(pPos, ring.position);
+      const scr = Mat4.projectToScreen(ring.position, viewProj, w, h);
+      if (scr.inFront && scr.onScreen) {
+        const text = `GATE ${state.nextRingIndex + 1}/${state.rings.length} · ${Math.round(dist)}m`;
+        gate = { scr, text, y: stackLabel(placed, { x: scr.x, y: scr.y - 15, width: ctx.measureText(text).width }) };
+      }
+    }
+
     for (const loc of locs) {
       const wpPos = { x: loc.x, y: loc.elevation + 24, z: loc.z };
       const dist = Vec3.distance(pPos, wpPos);
@@ -459,7 +491,8 @@ export class AvionicsHUD {
 
       ctx.fillStyle = loc.id === 'carrier' ? HUD_CYAN : HUD_GREEN_DIM;
       const dStr = dist >= 1000 ? `${(dist / 1000).toFixed(1)}km` : `${Math.round(dist)}m`;
-      ctx.fillText(`${loc.shortCode} ${dStr}`, scr.x, scr.y - 11);
+      const text = `${loc.shortCode} ${dStr}`;
+      ctx.fillText(text, scr.x, stackLabel(placed, { x: scr.x, y: scr.y - 11, width: ctx.measureText(text).width }));
     }
 
     // Ghost replay: easy to lose against terrain or cloud once it is more than a few lengths away
@@ -473,24 +506,20 @@ export class AvionicsHUD {
         ctx.beginPath();
         ctx.arc(scr.x, scr.y, 9, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillText(`GHOST ${dist >= 1000 ? `${(dist / 1000).toFixed(1)}km` : `${Math.round(dist)}m`}`, scr.x, scr.y - 14);
+        const text = `GHOST ${dist >= 1000 ? `${(dist / 1000).toFixed(1)}km` : `${Math.round(dist)}m`}`;
+        ctx.fillText(text, scr.x, stackLabel(placed, { x: scr.x, y: scr.y - 14, width: ctx.measureText(text).width }));
       }
     }
 
     // Highlight Next Active Sky Ring
-    if (state.ringsEnabled && state.rings[state.nextRingIndex]) {
-      const ring = state.rings[state.nextRingIndex];
-      const dist = Vec3.distance(pPos, ring.position);
-      const scr = Mat4.projectToScreen(ring.position, viewProj, w, h);
-      if (scr.inFront && scr.onScreen) {
-        ctx.strokeStyle = HUD_AMBER;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(scr.x, scr.y, 11, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = HUD_AMBER;
-        ctx.fillText(`GATE ${state.nextRingIndex + 1}/${state.rings.length} · ${Math.round(dist)}m`, scr.x, scr.y - 15);
-      }
+    if (gate) {
+      ctx.strokeStyle = HUD_AMBER;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(gate.scr.x, gate.scr.y, 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = HUD_AMBER;
+      ctx.fillText(gate.text, gate.scr.x, gate.y);
     }
   }
 

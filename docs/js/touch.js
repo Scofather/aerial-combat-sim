@@ -5,6 +5,17 @@
 import { shapeAxis } from './input.js';
 
 /** True on a phone-sized touch screen (not a tablet or a touch laptop). */
+/**
+ * Whether the on-screen controls start visible. Only when touch is the main pointer: a PC with a
+ * touchscreen and a mouse reports touch points too, and can still switch them on with TOUCH UI.
+ */
+export function defaultTouchUI(win = globalThis) {
+  try {
+    if (win.matchMedia) return !!win.matchMedia('(pointer: coarse)').matches;
+  } catch (_) { /* fall through */ }
+  return 'ontouchstart' in win;
+}
+
 export function isPhoneDevice(win = globalThis) {
   try {
     const coarse = win.matchMedia && win.matchMedia('(pointer: coarse)').matches;
