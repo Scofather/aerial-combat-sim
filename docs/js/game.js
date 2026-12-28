@@ -1132,6 +1132,7 @@ class FlightSandboxGame {
 
     body.stepSandbox(dt, p.throttle, pitch, roll, yaw, this.env, this.elapsedTime, {
       onTouchdown: (info) => this.handleTouchdown(info),
+      onCrash: (reason, info) => this.handleCrash(reason, info),
       onWaterBounce: () => {
         if (this.challenge && this.challenge.def.kind === 'landing') {
           this.completeChallenge({ stars: 0, value: null, reason: 'DITCHED IN THE WATER' });
@@ -1154,6 +1155,23 @@ class FlightSandboxGame {
     }
 
     this.emitAircraftSmokeAndVortices(p, dt);
+  }
+
+  handleCrash(reason, info) {
+    if (this.wrecked) return;
+    this.wrecked = true;
+    this.wreckInfo = info || { reason, severity: 'MAJOR' };
+    this.player.throttle = 0;
+    this.lastTouchdownTime = this.elapsedTime;
+
+    if (this.challenge && this.challenge.def.kind === 'landing') {
+      this.completeChallenge({ stars: 0, value: null, reason: `${reason} (${this.wreckInfo.severity})` });
+    }
+
+    if (this.audio && typeof this.audio.playTouchdown === 'function') {
+      this.audio.playTouchdown(24);
+    }
+    this.showBanner(`${reason} — ${this.wreckInfo.severity} WRECK (Press R to reset)`, 3200);
   }
 
   handleTouchdown(info) {

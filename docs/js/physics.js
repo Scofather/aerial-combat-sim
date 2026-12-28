@@ -617,15 +617,51 @@ export class FlightPhysicsBody {
           this.velocity.y = Math.max(12, Math.abs(this.velocity.y) * 0.45);
           this.orientation = Quat.slerp(this.orientation, Quat.lookRotation({ x: horizontalFwd.x, y: 0.14, z: horizontalFwd.z }), 0.65);
           if (eventCallbacks && eventCallbacks.onWaterBounce) eventCallbacks.onWaterBounce();
-        } else if (eventCallbacks && eventCallbacks.onCrash) {
-          eventCallbacks.onCrash('WATER IMPACT');
+        } else {
+          const speedKnots = Math.hypot(this.velocity.x, this.velocity.y, this.velocity.z) * 1.94384;
+          const severity = classifyCrashSeverity(impactRate, 'water');
+          this.position.y = minY;
+          this.velocity.x = 0;
+          this.velocity.y = 0;
+          this.velocity.z = 0;
+          this.onGround = true;
+          this.surfaceType = 'water';
+          if (eventCallbacks && eventCallbacks.onCrash) {
+            eventCallbacks.onCrash('WATER IMPACT', {
+              reason: 'WATER IMPACT',
+              severity,
+              impactRate,
+              speedKnots,
+              surfaceType: 'water',
+              gearDown: this.gearDown,
+              position: { x: this.position.x, y: this.position.y, z: this.position.z }
+            });
+          }
         }
         return;
       }
 
       // Hard terrain impact (> 16 m/s descent without crashBounce)
       if (!prevOnGround && impactRate > 16 && env && !env.crashBounce) {
-        if (eventCallbacks && eventCallbacks.onCrash) eventCallbacks.onCrash('HARD TERRAIN IMPACT');
+        const speedKnots = Math.hypot(this.velocity.x, this.velocity.y, this.velocity.z) * 1.94384;
+        const severity = classifyCrashSeverity(impactRate, surf.type);
+        this.position.y = minY;
+        this.velocity.x = 0;
+        this.velocity.y = 0;
+        this.velocity.z = 0;
+        this.onGround = true;
+        this.surfaceType = surf.type;
+        if (eventCallbacks && eventCallbacks.onCrash) {
+          eventCallbacks.onCrash('HARD TERRAIN IMPACT', {
+            reason: 'HARD TERRAIN IMPACT',
+            severity,
+            impactRate,
+            speedKnots,
+            surfaceType: surf.type,
+            gearDown: this.gearDown,
+            position: { x: this.position.x, y: this.position.y, z: this.position.z }
+          });
+        }
         return;
       }
 
@@ -706,3 +742,14 @@ export class FlightPhysicsBody {
     return Quat.transformVec3({ x: -1, y: 0, z: 0 }, this.orientation);
   }
 }
+
+export function classifyCrashSeverity(impactRate, surfaceType) {
+  const rate = Math.max(0, Number(impactRate) || 0);
+  if (surfaceType === 'water') {
+    return rate > 22 ? 'SEVERE' : 'MAJOR';
+  }
+  if (rate > 28) return 'SEVERE';
+  if (rate > 20) return 'MAJOR';
+  return 'HARD';
+}
+
