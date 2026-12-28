@@ -1541,6 +1541,7 @@ body.phone:has(#score-card:not(.hidden)) .center-banner { visibility: hidden; }
           <button type="button" class="seg-btn accent-active active" id="toggle-thermals">Thermals: ON</button>
           <button type="button" class="seg-btn accent-active" id="toggle-wingmen">Wingmen: 0</button>
           <button type="button" class="seg-btn accent-active active" id="toggle-waypoints">Markers: ON</button>
+          <button type="button" class="seg-btn accent-active" id="toggle-crashes" title="ON: hitting water or hard ground wrecks the aircraft. OFF: it bounces and keeps flying">Crashes: OFF</button>
         </div>
       </div>
 
@@ -6216,6 +6217,7 @@ const TOUCH_PHRASES = [
   [/HOLD \[SHIFT\] FULL THROTTLE TO LAUNCH!?/g, 'SLIDE THROTTLE TO FULL TO LAUNCH!'],
   [/PRESS \[K\] FOR AIRSHOW SMOKE/g, 'TAP SMOKE FOR AIRSHOW SMOKE'],
   [/PRESS \[G\] FOR GEAR/g, 'TAP GEAR'],
+  [/PRESS \[R\] TO RECOVER/g, 'TAP LAB, THEN LEVEL ATTITUDE'],
   [/HOLD \[B\] TO BRAKE/g, 'HOLD BRAKE'],
   [/PRESS \[C\] OR D-PAD DOWN TO RETRY/g, 'TAP RETRY TO GO AGAIN'],
   [/PRESS \[T\] TO GO AGAIN/g, 'TAP GO AGAIN FOR ANOTHER RUN']
@@ -6469,7 +6471,6 @@ const SMOKE_PALETTES = {
   emerald: [0.24, 0.95, 0.56],
   sky: [0.25, 0.76, 1.0]
 };
-
 class FlightSandboxGame {
   constructor() {
     this.glCanvas = document.getElementById('gl-canvas');
@@ -6493,6 +6494,8 @@ class FlightSandboxGame {
     this.labOpen = window.innerWidth >= 900;
 
     this.env = createDefaultSandboxEnv();
+    this.wrecked = false;        // true from a crash until clearWreck(); only with Crashes: ON
+    this.wreckInfo = null;
 
     this.player = this.createActor(AircraftPresets.BushProp, { x: 0, y: 850, z: -2200 }, 0);
     this.wingmen = [];
@@ -6847,6 +6850,12 @@ class FlightSandboxGame {
       e.currentTarget.blur();
     });
 
+    document.getElementById('toggle-crashes').addEventListener('click', (e) => {
+      this.env.crashBounce = !this.env.crashBounce;
+      this.syncCrashToggle();
+      e.currentTarget.blur();
+    });
+
     document.getElementById('toggle-wingmen').addEventListener('click', (e) => {
       const counts = [0, 2, 4];
       this.wingmenTargetCount = counts[(counts.indexOf(this.wingmenTargetCount) + 1) % counts.length];
@@ -6879,6 +6888,7 @@ class FlightSandboxGame {
       document.getElementById('val-gravity').textContent = '1.00x';
       document.getElementById('val-thrust').textContent = '1.00x';
       this.syncWindReadout();
+      this.syncCrashToggle();
       document.getElementById('toggle-thermals').classList.add('active');
       document.getElementById('toggle-thermals').textContent = 'Thermals: ON';
       this.showBanner('PHYSICS & WEATHER RESET TO EARTH STANDARD', 1700);
@@ -6896,6 +6906,13 @@ class FlightSandboxGame {
     const held = this.inFlight && !this.paused && this.isPhone && (portrait || this.labOpen);
     if (held && !this.simHeld && this.touchUI) this.touchUI.releaseStick();
     this.simHeld = held;
+  }
+
+  syncCrashToggle() {
+    const on = !this.env.crashBounce;
+    const btn = document.getElementById('toggle-crashes');
+    btn.classList.toggle('active', on);
+    btn.textContent = `Crashes: ${on ? 'ON' : 'OFF'}`;
   }
 
   toggleLabDrawer(forceState = null) {
@@ -6962,6 +6979,8 @@ class FlightSandboxGame {
     nextBody.flaps01 = oldBody.flaps01;
     nextBody.onGround = wasOnGround;
     this.player.body = nextBody;
+    // A new aircraft in the wreck's place would sit in the water or the hillside: put it back in the air.
+    if (this.wrecked) this.recoverAttitude();
 
     // Update formation wingmen to match new airframe!
     this.syncWingmen(true);
@@ -6970,6 +6989,7 @@ class FlightSandboxGame {
   }
 
   boostAltitude(meters = 600) {
+    this.clearWreck();
     const body = this.player.body;
     body.position.y += meters;
     body.onGround = false;
@@ -6982,6 +7002,7 @@ class FlightSandboxGame {
   }
 
   recoverAttitude() {
+    this.clearWreck();
     const body = this.player.body;
     const fwd = body.getForward();
     const horizFwd = Vec3.normalizeSafe({ x: fwd.x, y: 0.06, z: fwd.z }, { x: 0, y: 0.06, z: 1 });
@@ -7070,6 +7091,7 @@ class FlightSandboxGame {
   }
 
   teleportToLocation(locId, initialLaunch = false, opts = {}) {
+    this.clearWreck();
     const spec = AircraftPresets[this.selectedSpecId] || AircraftPresets.BushProp;
     this.resetRingRun();
     this.hideScoreCard();
@@ -7502,6 +7524,15 @@ class FlightSandboxGame {
     const p = this.player;
     const body = p.body;
 
+    // A wreck stays where it stopped, engine off, until clearWreck().
+    if (this.wrecked) {
+      if (p.throttle > 0) {
+        p.throttle = 0;
+        this.syncThrottleUI();
+      }
+      return;
+    }
+
     // Throttle: Shift / Up = Increase, Ctrl = Decrease
     if (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) {
       p.throttle = Math.min(1.0, p.throttle + 0.48 * dt);
@@ -7604,6 +7635,12 @@ class FlightSandboxGame {
     this.wrecked = true;
     this.wreckInfo = info || { reason, severity: 'MAJOR' };
     this.player.throttle = 0;
+    this.syncThrottleUI();
+    // The physics no longer steps, so clear the readings it left from the moment of impact.
+    Object.assign(this.player.body.telemetry, {
+      speed: 0, airspeed: 0, mach: 0, agl: 0, gLoad: 1, aoaRad: 0, aoaDeg: 0,
+      isStalling: false, liftNewtons: 0, dragNewtons: 0, thrustNewtons: 0
+    });
     this.lastTouchdownTime = this.elapsedTime;
 
     if (this.challenge && this.challenge.def.kind === 'landing') {
@@ -7613,7 +7650,12 @@ class FlightSandboxGame {
     if (this.audio && typeof this.audio.playTouchdown === 'function') {
       this.audio.playTouchdown(24);
     }
-    this.showBanner(`${reason} — ${this.wreckInfo.severity} WRECK (Press R to reset)`, 3200);
+    this.showBanner(`${reason} — ${this.wreckInfo.severity} WRECK — PRESS [R] TO RECOVER`, 3200);
+  }
+
+  clearWreck() {
+    this.wrecked = false;
+    this.wreckInfo = null;
   }
 
   handleTouchdown(info) {
