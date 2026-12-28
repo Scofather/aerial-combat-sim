@@ -33,6 +33,7 @@ Customize the world and physics in real time without pausing your flight:
 - **Aerobatic Airshow Smoke (`K`):** `White`, `Gold`, `Emerald`, or `Sky Blue` 3D sky ribbons
 - **Live Physics & Weather Sliders:** Adjust **Gravity** (`0.2x` Moon to `2.0x`), **Engine Thrust** (`0.5x` to `2.5x`), **Wind & Turbulence**, and **Mountain Ridge Thermals**
 - **Optional World Activities:** Toggle the 14-gate **Aerobatic Sky Rings Tour**, spawn **2 or 4 Formation Wingmen** that fly echelon off your wings with synchronized smoke, and explore scenic hot-air balloons.
+- **Crashes (`OFF` by default):** turn on to have water and hard ground impacts wreck the aircraft instead of bouncing it. Press `R`, teleport or swap aircraft to fly again.
 
 ### 4. Landing Scores & Timed Ring Runs
 - **Landing scores:** every touchdown on the main runway, the mountain strip or the carrier deck after real flight gets a 0–100 score card: sink rate, centreline, touchdown zone (150–450 m past the threshold) and speed (1.1–1.5× the aircraft's stall speed). On the carrier the arresting wire counts instead of the touchdown zone. Gear up scores 0. Best scores are kept per landing site; landings flown with gravity or thrust changed in the Lab are scored but not recorded.
